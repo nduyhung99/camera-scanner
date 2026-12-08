@@ -10,11 +10,9 @@ import {
   Text,
   View,
 } from 'react-native';
-import DocumentScanner, {
-  ResponseType,
-  ScanDocumentResponseStatus,
-} from 'react-native-document-scanner-plugin';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+
+import { scanDocument } from './scanner';
 
 type ScanSession = {
   id: number;
@@ -36,12 +34,9 @@ export default function App() {
     setMessage(undefined);
 
     try {
-      const result = await DocumentScanner.scanDocument({
-        responseType: ResponseType.ImageFilePath,
-        croppedImageQuality: 90,
-      });
+      const result = await scanDocument();
 
-      if (result.status === ScanDocumentResponseStatus.Cancel) {
+      if (result.status === 'cancel') {
         setMessage('Đã hủy phiên quét.');
         return;
       }
@@ -54,14 +49,16 @@ export default function App() {
       sessionCounter.current += 1;
       setSession({ id: sessionCounter.current, images: result.scannedImages });
     } catch (error) {
-      const detail = error instanceof Error ? error.message : undefined;
-      const platformHint = Platform.select({
-        android: 'Hãy kiểm tra Google Play Services và thử lại.',
-        ios: 'Hãy kiểm tra quyền camera trong Cài đặt và thử lại.',
-      });
-      setMessage(
-        ['Không thể quét tài liệu.', platformHint, detail].filter(Boolean).join(' '),
-      );
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+      if (code === 'ERR_SCAN_SDK') {
+        setMessage('Không thể khởi động trình quét. Hãy kết nối mạng và kiểm tra Google Play Services.');
+      } else if (code === 'ERR_SCAN_RESULT') {
+        setMessage('Không thể đọc bản quét. Bạn có thể quét lại tài liệu.');
+      } else if (Platform.OS === 'ios') {
+        setMessage('Không thể mở trình quét. Hãy kiểm tra quyền camera trong Cài đặt và thử lại.');
+      } else {
+        setMessage('Không thể mở trình quét. Hãy quay lại ứng dụng và thử lại.');
+      }
     } finally {
       scanInProgress.current = false;
       setScanning(false);
@@ -74,7 +71,7 @@ export default function App() {
       <SafeAreaView style={styles.screen}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.title}>Camera Scanner</Text>
-          <Text style={styles.subtitle}>Quét nhiều trang trong một lần chụp</Text>
+          <Text style={styles.subtitle}>Quét nhiều trang trong một phiên</Text>
         </View>
 
         {session ? (

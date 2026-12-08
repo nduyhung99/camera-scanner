@@ -4,7 +4,7 @@ Prototype React Native và TypeScript cho Android và iOS. Nút **Quét tài li�
 
 ## Chạy trên máy thật để phát triển
 
-Dùng Node.js 24 và chạy `npm ci`. Dùng bản build native vì plugin quét tài liệu cần mã Kotlin và Swift.
+Dùng Node.js 24 và chạy `npm ci`. Dùng bản build native. Android mở ML Kit qua module Kotlin trong thư mục `modules/document-scanner`. iOS mở VisionKit qua plugin React Native.
 
 | Thiết bị | Lệnh | Điều kiện |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ APK thử nghiệm và APK EAS có thể dùng hai khóa ký khác nhau. Khi chu
 ## Kiểm thử giai đoạn 1
 
 1. Trên mỗi máy, quét ba trang có số đánh dấu. Chụp lệch một trang, chỉnh lại viền ngay trong màn hình quét rồi xác nhận.
-2. Kiểm tra số lượng, thứ tự và khả năng đọc ảnh ở màn hình xem lại. Bấm quét lại rồi hủy và kiểm tra bản trước còn hiển thị.
+2. Kiểm tra số lượng, thứ tự và khả năng đọc ảnh ở màn hình xem lại. Bấm quét lại rồi hủy và kiểm tra bản trước còn hiển thị. Mở trình quét một lần nữa ngay sau khi hủy để kiểm tra ứng dụng có thể bắt đầu phiên mới.
 3. Thử với chế độ máy bay sau lần quét đầu. Trên Android, lần đầu có thể cần mạng để Google Play Services tải thành phần quét. Ghi lại đời máy, phiên bản hệ điều hành và kết quả từng lượt.
 
 `npm run typecheck` và `npm run lint` kiểm tra mã TypeScript. Chỉnh thứ tự thủ công, lưu bản nháp lâu dài và xuất PDF thuộc các giai đoạn tiếp theo.
