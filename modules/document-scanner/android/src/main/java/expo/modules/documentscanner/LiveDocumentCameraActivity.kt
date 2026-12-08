@@ -81,7 +81,7 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
   private fun createScreen(): LinearLayout {
     val root = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
-      setBackgroundColor(Color.rgb(17, 27, 25))
+      setBackgroundColor(ContextCompat.getColor(context, R.color.document_scanner_camera_background))
     }
     ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
       val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -98,7 +98,7 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
     header.addView(TextView(this).apply {
       text = "Quét tài liệu"
       textSize = 21f
-      setTextColor(Color.WHITE)
+      setTextColor(ContextCompat.getColor(context, R.color.document_scanner_on_accent))
       setPadding(dp(12), 0, 0, 0)
     })
     root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -120,7 +120,7 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
       textSize = 15f
       gravity = Gravity.CENTER
       setLines(2)
-      setTextColor(Color.WHITE)
+      setTextColor(ContextCompat.getColor(context, R.color.document_scanner_on_accent))
       setPadding(dp(16), dp(10), dp(16), dp(4))
     }
     root.addView(hint, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -128,12 +128,8 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
       gravity = Gravity.CENTER
       setPadding(dp(16), dp(6), dp(16), dp(10))
     }
-    editButton = button("Chỉnh khung", ::toggleEdit).apply { isEnabled = false }
-    shutter = button("Chụp", ::takePhoto).apply {
-      isEnabled = false
-      backgroundTintList = ColorStateList.valueOf(Color.rgb(169, 227, 155))
-      setTextColor(Color.rgb(17, 44, 27))
-    }
+    editButton = button("Chỉnh khung", action = ::toggleEdit).apply { isEnabled = false }
+    shutter = button("Chụp", primary = true, action = ::takePhoto).apply { isEnabled = false }
     controls.addView(editButton, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
     controls.addView(shutter, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
     root.addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -310,11 +306,19 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
     super.onDestroy()
   }
 
-  private fun button(label: String, action: () -> Unit) = Button(this).apply {
+  private fun button(label: String, primary: Boolean = false, action: () -> Unit) = Button(this).apply {
     text = label
     isAllCaps = false
+    val enabledBackground = if (primary) R.color.document_scanner_accent else R.color.document_scanner_camera_button
+    backgroundTintList = buttonColors(enabledBackground, R.color.document_scanner_camera_button_disabled)
+    setTextColor(buttonColors(R.color.document_scanner_on_accent, R.color.document_scanner_camera_text_disabled))
     setOnClickListener { action() }
   }
+
+  private fun buttonColors(enabled: Int, disabled: Int) = ColorStateList(
+    arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+    intArrayOf(ContextCompat.getColor(this, disabled), ContextCompat.getColor(this, enabled))
+  )
 
   private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 

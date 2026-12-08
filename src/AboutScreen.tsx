@@ -7,24 +7,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import manifest from '../app.json';
 import project from '../package.json';
+import { colors } from './theme';
 
 const repository = 'https://github.com/nduyhung99/camera-scanner';
 const apkRelease = `${repository}/releases/tag/android-apk`;
 const apkUrl = `${repository}/releases/download/android-apk/camera-scanner.apk`;
 const androidWorkflow = `${repository}/actions/workflows/build-android.yml`;
 const iosWorkflow = `${repository}/actions/workflows/build-ios.yml`;
-
-export const aboutBackground = '#F2F5FC';
-
-const colors = {
-  surface: '#FFFFFF',
-  field: '#F3F6FC',
-  text: '#142137',
-  muted: '#52627B',
-  border: '#E0E6F0',
-  accent: '#2258ED',
-  accentSoft: '#EAF0FD',
-};
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -202,14 +191,14 @@ function Action({
         pressed && styles.pressed,
       ]}
     >
-      <Ionicons name={icon} size={17} color={primary ? colors.surface : colors.accent} />
+      <Ionicons name={icon} size={17} color={primary ? colors.onAccent : colors.accent} />
       <Text style={[styles.actionLabel, primary && styles.primaryLabel]}>{label}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: aboutBackground },
+  screen: { flex: 1, backgroundColor: colors.background },
   content: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 22, gap: 14 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 3 },
   headerIcon: {
@@ -267,7 +256,7 @@ const styles = StyleSheet.create({
   primaryAction: { backgroundColor: colors.accent },
   pressed: { opacity: 0.75 },
   actionLabel: { color: colors.accent, fontSize: 15, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
-  primaryLabel: { color: colors.surface },
+  primaryLabel: { color: colors.onAccent },
   releaseLink: { minHeight: 44, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5 },
   releaseLabel: { color: colors.accent, fontSize: 14, fontWeight: '600' },
   navigation: { flexDirection: 'row', backgroundColor: colors.surface, borderTopColor: colors.border, borderTopWidth: 1 },

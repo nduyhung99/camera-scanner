@@ -11,15 +11,19 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import kotlin.math.roundToInt
 
 internal class LiveDocumentOverlay(context: Context) : FrameLayout(context) {
-  private val outlineColor = Color.rgb(179, 247, 156)
   private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    color = outlineColor
+    color = ContextCompat.getColor(context, R.color.document_scanner_camera_outline)
     style = Paint.Style.STROKE
     strokeWidth = dp(2).toFloat()
+  }
+  private val outlineBacking = Paint(outline).apply {
+    color = ContextCompat.getColor(context, R.color.document_scanner_camera_background)
+    strokeWidth = dp(4).toFloat()
   }
   private val tint = Paint().apply { color = Color.argb(47, 0, 0, 0) }
   private val polygon = Path()
@@ -64,6 +68,7 @@ internal class LiveDocumentOverlay(context: Context) : FrameLayout(context) {
     outside.addRect(0f, 0f, width.toFloat(), height.toFloat(), Path.Direction.CW)
     outside.addPath(polygon)
     canvas.drawPath(outside, tint)
+    canvas.drawPath(polygon, outlineBacking)
     canvas.drawPath(polygon, outline)
   }
 
@@ -86,8 +91,8 @@ internal class LiveDocumentOverlay(context: Context) : FrameLayout(context) {
     addView(View(context).apply {
       background = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
-        setColor(Color.rgb(26, 91, 64))
-        setStroke(dp(2), Color.WHITE)
+        setColor(ContextCompat.getColor(context, R.color.document_scanner_accent))
+        setStroke(dp(2), ContextCompat.getColor(context, R.color.document_scanner_on_accent))
       }
       importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }, LayoutParams(dp(18), dp(18), Gravity.CENTER))

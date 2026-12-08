@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { cropDocumentPhoto, detectedCorners, initialCorners, moveCorner, type DocumentPhoto, type Point } from './documentCrop';
+import { colors } from './theme';
 
 const handleRadius = 22;
 
@@ -127,7 +128,7 @@ export default function CropScreen({
                       {
                         width: length,
                         left: x + (dx - length) / 2,
-                        top: y + dy / 2 - 1,
+                        top: y + dy / 2 - 2,
                         transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }],
                       },
                     ]}
@@ -174,7 +175,7 @@ export default function CropScreen({
           onPress={() => void confirm()}
           style={({ pressed }) => [styles.confirm, (pressed || processing || !imageReady) && styles.dimmed]}
         >
-          {processing ? <ActivityIndicator color="#FFF" /> : null}
+          {processing ? <ActivityIndicator color={colors.onAccent} /> : null}
           <Text style={styles.confirmLabel}>{processing ? 'Đang cắt ảnh…' : 'Dùng trang này'}</Text>
         </Pressable>
       </View>
@@ -229,21 +230,21 @@ function CornerHandle({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F4F6F2' },
+  screen: { flex: 1, backgroundColor: colors.background },
   header: { paddingHorizontal: 24, paddingVertical: 18, gap: 5 },
-  title: { fontSize: 27, fontWeight: '800', color: '#16251E' },
-  instructions: { fontSize: 15, lineHeight: 21, color: '#42594E' },
-  preview: { flex: 1, backgroundColor: '#16251E' },
+  title: { fontSize: 27, fontWeight: '800', color: colors.text },
+  instructions: { fontSize: 15, lineHeight: 21, color: colors.muted },
+  preview: { flex: 1, backgroundColor: colors.cameraBackground },
   stage: { flex: 1 },
-  edge: { position: 'absolute', height: 2, backgroundColor: '#B0FA96' },
+  edge: { position: 'absolute', height: 4, backgroundColor: colors.cameraOutline, borderWidth: 1, borderColor: colors.cameraBackground },
   handle: { position: 'absolute', width: handleRadius * 2, height: handleRadius * 2, alignItems: 'center', justifyContent: 'center' },
-  handleDot: { width: 18, height: 18, borderRadius: 9, borderColor: '#FFF', borderWidth: 2, backgroundColor: '#20704A' },
+  handleDot: { width: 18, height: 18, borderRadius: 9, borderColor: colors.onAccent, borderWidth: 2, backgroundColor: colors.accent },
   footer: { padding: 18, gap: 10 },
   secondaryActions: { flexDirection: 'row', gap: 8 },
-  secondaryButton: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 10, backgroundColor: '#E0EBE2' },
-  secondaryLabel: { color: '#1E523F', fontSize: 15, fontWeight: '700', padding: 8 },
-  confirm: { minHeight: 50, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, borderRadius: 12, backgroundColor: '#1E523F' },
-  confirmLabel: { color: '#FFF', fontSize: 16, fontWeight: '700', padding: 8 },
+  secondaryButton: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 10, backgroundColor: colors.accentSoft },
+  secondaryLabel: { color: colors.accent, fontSize: 15, fontWeight: '700', padding: 8 },
+  confirm: { minHeight: 50, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, borderRadius: 12, backgroundColor: colors.accent },
+  confirmLabel: { color: colors.onAccent, fontSize: 16, fontWeight: '700', padding: 8 },
   dimmed: { opacity: 0.65 },
-  error: { color: '#783B24', fontSize: 14, lineHeight: 20 },
+  error: { color: colors.error, fontSize: 14, lineHeight: 20 },
 });

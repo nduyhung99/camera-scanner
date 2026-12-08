@@ -14,11 +14,12 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import AboutScreen, { aboutBackground } from './AboutScreen';
+import AboutScreen from './AboutScreen';
 import { captureDocument } from './capture';
 import CropScreen from './CropScreen';
 import { prepareDocumentPhoto, type DocumentPhoto } from './documentCrop';
 import { scanDocument } from './scanner';
+import { colors } from './theme';
 
 type ScanSession = {
   id: number;
@@ -129,7 +130,7 @@ export default function App() {
       <StatusBar barStyle="dark-content" />
       <SafeAreaView
         edges={showInfo ? ['top', 'left', 'right'] : undefined}
-        style={[styles.screen, showInfo && styles.aboutSafeArea]}
+        style={styles.screen}
       >
         {pendingCrop ? (
           <CropScreen
@@ -219,7 +220,7 @@ export default function App() {
                   (pressed || scanning) && styles.buttonDimmed,
                 ]}
               >
-                {scanning ? <ActivityIndicator color="#fff" /> : null}
+                {scanning ? <ActivityIndicator color={colors.onAccent} /> : null}
                 <Text style={styles.buttonText}>
                   {scanning ? 'Đang quét…' : session ? 'Quét tài liệu mới' : 'Quét tài liệu'}
                 </Text>
@@ -274,51 +275,50 @@ function ScanPage({ uri, page }: { uri: string; page: number }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F4F6F2' },
-  aboutSafeArea: { backgroundColor: aboutBackground },
+  screen: { flex: 1, backgroundColor: colors.background },
   header: { paddingHorizontal: 24, paddingVertical: 20, gap: 5 },
   headerRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  infoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: '#E0EBE2', borderRadius: 10, paddingHorizontal: 12 },
-  infoLabel: { color: '#1E523F', fontSize: 14, fontWeight: '700' },
+  infoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: colors.accentSoft, borderRadius: 10, paddingHorizontal: 12 },
+  infoLabel: { color: colors.accent, fontSize: 14, fontWeight: '700' },
   secondaryButton: {
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#E0EBE2',
+    backgroundColor: colors.accentSoft,
     borderRadius: 10,
     paddingHorizontal: 12,
   },
-  title: { flexShrink: 1, fontSize: 30, fontWeight: '800', color: '#16251E' },
-  subtitle: { fontSize: 15, color: '#42594E' },
+  title: { flexShrink: 1, fontSize: 30, fontWeight: '800', color: colors.text },
+  subtitle: { fontSize: 15, color: colors.muted },
   empty: { flex: 1, padding: 24, alignItems: 'center', justifyContent: 'center', gap: 12 },
   documentIcon: {
     width: 52,
     height: 64,
     borderWidth: 2,
-    borderColor: '#467562',
+    borderColor: colors.accent,
     borderRadius: 10,
-    backgroundColor: '#E0EBE2',
+    backgroundColor: colors.accentSoft,
     paddingHorizontal: 11,
     justifyContent: 'center',
     gap: 6,
   },
-  documentLine: { height: 2, backgroundColor: '#467562', borderRadius: 1 },
+  documentLine: { height: 2, backgroundColor: colors.accent, borderRadius: 1 },
   shortLine: { width: '60%' },
-  sectionTitle: { color: '#16251E', fontSize: 20, fontWeight: '700' },
-  emptyDescription: { color: '#42594E', textAlign: 'center', fontSize: 15, lineHeight: 22 },
+  sectionTitle: { color: colors.text, fontSize: 20, fontWeight: '700' },
+  emptyDescription: { color: colors.muted, textAlign: 'center', fontSize: 15, lineHeight: 22 },
   pages: { flex: 1 },
   pageList: { gap: 12, paddingHorizontal: 24, paddingBottom: 16 },
-  page: { padding: 12, borderRadius: 14, gap: 8, backgroundColor: '#FFFFFF' },
-  pageLabel: { fontSize: 14, fontWeight: '700', color: '#42594E' },
-  pageImage: { width: '100%', aspectRatio: 3 / 4, backgroundColor: '#EDF0EB' },
+  page: { padding: 12, borderRadius: 14, gap: 8, backgroundColor: colors.surface },
+  pageLabel: { fontSize: 14, fontWeight: '700', color: colors.muted },
+  pageImage: { width: '100%', aspectRatio: 3 / 4, backgroundColor: colors.field },
   actions: {
     gap: 12,
     paddingHorizontal: 24,
     paddingVertical: 14,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#BDC9C0',
+    borderTopColor: colors.border,
   },
-  message: { fontSize: 14, lineHeight: 20, color: '#51362C' },
+  message: { fontSize: 14, lineHeight: 20, color: colors.muted },
   button: {
     minHeight: 52,
     padding: 12,
@@ -327,8 +327,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    backgroundColor: '#1E523F',
+    backgroundColor: colors.accent,
   },
   buttonDimmed: { opacity: 0.75 },
-  buttonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  buttonText: { color: colors.onAccent, fontSize: 16, fontWeight: '700', textAlign: 'center' },
 });

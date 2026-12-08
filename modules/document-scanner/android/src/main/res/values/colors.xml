@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="document_scanner_accent">#235AEF</color>
+    <color name="document_scanner_on_accent">#FFFFFF</color>
+    <color name="document_scanner_camera_background">#111726</color>
+    <color name="document_scanner_camera_outline">#8AA8FF</color>
+    <color name="document_scanner_camera_button">#202F55</color>
+    <color name="document_scanner_camera_button_disabled">#35415A</color>
+    <color name="document_scanner_camera_text_disabled">#ADBADA</color>
+</resources>
