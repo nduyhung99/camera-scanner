@@ -132,6 +132,36 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
     }
   }
 
+  fun enhance(uri: String, mode: String): String {
+    require(mode == "enhanced" || mode == "monochrome") { "Unsupported document filter" }
+    check(openCvReady) { "Image filters are unavailable" }
+    val file = cachedPhoto(uri)
+    val source = decodePhoto(file, photoBounds(file))
+    val rgba = Mat()
+    val rgb = Mat()
+    val filtered = Mat()
+    try {
+      Utils.bitmapToMat(source, rgba)
+      source.recycle()
+      Imgproc.cvtColor(rgba, rgb, Imgproc.COLOR_RGBA2RGB)
+      rgba.release()
+      DocumentEnhancement.apply(rgb, filtered, mode == "monochrome")
+      rgb.release()
+      val page = Bitmap.createBitmap(filtered.cols(), filtered.rows(), Bitmap.Config.ARGB_8888)
+      try {
+        Utils.matToBitmap(filtered, page)
+        return saveJpeg(page)
+      } finally {
+        page.recycle()
+      }
+    } finally {
+      filtered.release()
+      rgb.release()
+      rgba.release()
+      if (!source.isRecycled) source.recycle()
+    }
+  }
+
   private fun cachedPhoto(value: String): File {
     val uri = Uri.parse(value)
     require(uri.scheme == "file" && uri.authority.isNullOrEmpty()) { "Expected a local camera photo" }
@@ -169,6 +199,7 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
       throw error
     }
   }
+
 
   private fun orientationMatrix(orientation: Int): Matrix = Matrix().apply {
     when (orientation) {

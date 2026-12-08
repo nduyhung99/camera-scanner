@@ -39,6 +39,29 @@ class DocumentScannerModule : Module() {
       photoProcessor().crop(uri, corners)
     }
 
+    AsyncFunction("enhanceDocumentPhoto") { uri: String, mode: String ->
+      photoProcessor().enhance(uri, mode)
+    }
+
+    AsyncFunction("createDocumentPdf") { images: List<String>, name: String ->
+      pdfProcessor().create(images, name)
+    }
+
+    AsyncFunction("saveDocumentPdf").SuspendBody<Boolean, String, String> { uri, name ->
+      val result = withContext(Dispatchers.Main.immediate) {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+          addCategory(Intent.CATEGORY_OPENABLE)
+          type = "application/pdf"
+          putExtra(Intent.EXTRA_TITLE, name)
+        }
+        launchActivity(activeActivity(), StartActivityForResult(), intent)
+      }
+      if (result.resultCode != Activity.RESULT_OK) return@SuspendBody false
+      val destination = requireNotNull(result.data?.data) { "No PDF destination was returned" }
+      withContext(Dispatchers.IO) { pdfProcessor().save(uri, destination) }
+      true
+    }
+
     AsyncFunction("captureLiveDocument").SuspendBody<Map<String, Any>> {
       withContext(Dispatchers.Main.immediate) {
         val activity = activeActivity()
@@ -103,6 +126,11 @@ class DocumentScannerModule : Module() {
       }
     }
   }
+
+  private fun pdfProcessor() = DocumentPdf(
+    appContext.cacheDirectory,
+    requireNotNull(appContext.reactContext)
+  )
 
   private fun photoProcessor() = DocumentPhotoProcessor(appContext.cacheDirectory)
 

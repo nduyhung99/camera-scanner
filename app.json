@@ -2,7 +2,7 @@
   "expo": {
     "name": "Camera Scanner",
     "slug": "camera-scanner",
-    "version": "0.1.9",
+    "version": "0.2.0",
     "orientation": "portrait",
     "ios": {
       "bundleIdentifier": "com.nduyhung99.camerascanner",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.nduyhung99.camerascanner",
-      "versionCode": 10,
+      "versionCode": 11,
       "permissions": ["android.permission.CAMERA"]
     },
     "plugins": [
@@ -40,7 +40,8 @@
             }
           }
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "extra": {
       "eas": {

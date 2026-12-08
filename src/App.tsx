@@ -17,6 +17,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AboutScreen from './AboutScreen';
 import { captureDocument } from './capture';
 import CropScreen from './CropScreen';
+import EnhanceScreen from './EnhanceScreen';
+import ExportPdfScreen from './ExportPdfScreen';
 import { prepareDocumentPhoto, type DocumentPhoto } from './documentCrop';
 import { scanDocument } from './scanner';
 import { colors } from './theme';
@@ -30,6 +32,8 @@ export default function App() {
   const [showInfo, setShowInfo] = useState(false);
   const [session, setSession] = useState<ScanSession | null>(null);
   const [pendingCrop, setPendingCrop] = useState<{ photo: DocumentPhoto; append: boolean } | null>(null);
+  const [pendingEnhancement, setPendingEnhancement] = useState<{ uri: string; append: boolean } | null>(null);
+  const [showExport, setShowExport] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [message, setMessage] = useState<string>();
   const [showCameraSettings, setShowCameraSettings] = useState(false);
@@ -132,7 +136,20 @@ export default function App() {
         edges={showInfo ? ['top', 'left', 'right'] : undefined}
         style={styles.screen}
       >
-        {pendingCrop ? (
+        {pendingEnhancement ? (
+          <EnhanceScreen
+            uri={pendingEnhancement.uri}
+            onCancel={() => {
+              setPendingEnhancement(null);
+              setMessage('Đã hủy thêm trang.');
+            }}
+            onConfirm={(uri) => {
+              savePages([uri], pendingEnhancement.append);
+              setPendingEnhancement(null);
+              setMessage('Đã thêm trang vào bản quét.');
+            }}
+          />
+        ) : pendingCrop ? (
           <CropScreen
             photo={pendingCrop.photo}
             onCancel={() => {
@@ -140,11 +157,13 @@ export default function App() {
               setMessage('Đã hủy chỉnh trang.');
             }}
             onConfirm={(uri) => {
-              savePages([uri], pendingCrop.append);
+              setPendingEnhancement({ uri, append: pendingCrop.append });
               setPendingCrop(null);
-              setMessage('Đã thêm trang đã cắt.');
+              setMessage(undefined);
             }}
           />
+        ) : showExport && session ? (
+          <ExportPdfScreen images={session.images} onBack={() => setShowExport(false)} />
         ) : showInfo ? (
           <AboutScreen onBack={() => setShowInfo(false)} />
         ) : (
@@ -172,9 +191,21 @@ export default function App() {
                 data={session.images}
                 keyExtractor={(uri, index) => `${index}-${uri}`}
                 ListHeaderComponent={
-                  <Text accessibilityRole="header" style={styles.sectionTitle}>
-                    Bản quét · {session.images.length} trang
-                  </Text>
+                  <View style={styles.headerRow}>
+                    <Text accessibilityRole="header" style={styles.sectionTitle}>
+                      Bản quét · {session.images.length} trang
+                    </Text>
+                    {Platform.OS === 'android' && (
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={scanning}
+                        onPress={() => setShowExport(true)}
+                        style={({ pressed }) => [styles.infoButton, (pressed || scanning) && styles.buttonDimmed]}
+                      >
+                        <Text style={styles.infoLabel}>Xuất PDF</Text>
+                      </Pressable>
+                    )}
+                  </View>
                 }
                 renderItem={({ item, index }) => <ScanPage uri={item} page={index + 1} />}
               />
