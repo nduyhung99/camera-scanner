@@ -82,7 +82,10 @@ export default function App() {
       if (result.status === 'captured') {
         try {
           const photo = await prepareDocumentPhoto(result.uri);
-          setPendingCrop({ photo, append: mode === 'camera' });
+          setPendingCrop({
+            photo: { ...photo, manualCorners: result.manualCorners },
+            append: mode === 'camera',
+          });
           setMessage(undefined);
         } catch {
           setMessage('Không thể mở ảnh để chỉnh bốn góc. Hãy thử chụp lại.');

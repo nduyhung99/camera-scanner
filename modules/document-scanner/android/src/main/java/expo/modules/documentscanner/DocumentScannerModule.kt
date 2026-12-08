@@ -1,12 +1,15 @@
 package expo.modules.documentscanner
 
 import android.app.Activity
+import android.content.Intent
 import android.content.IntentSender
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -36,6 +39,33 @@ class DocumentScannerModule : Module() {
       photoProcessor().crop(uri, corners)
     }
 
+    AsyncFunction("captureLiveDocument").SuspendBody<Map<String, Any>> {
+      withContext(Dispatchers.Main.immediate) {
+        val activity = activeActivity()
+        val result = try {
+          launchActivity(activity, StartActivityForResult(), Intent(activity, LiveDocumentCameraActivity::class.java))
+        } catch (error: CancellationException) {
+          throw error
+        } catch (error: Exception) {
+          throw scanError("ERR_LIVE_CAMERA", error)
+        }
+
+        if (result.resultCode == Activity.RESULT_CANCELED) {
+          return@withContext mapOf("status" to "cancel")
+        }
+        val data = result.data
+        val uri = data?.getStringExtra(LiveDocumentCameraActivity.EXTRA_PHOTO_URI)
+        if (result.resultCode != Activity.RESULT_OK || uri == null) {
+          throw scanError("ERR_LIVE_CAMERA")
+        }
+        val captured = mutableMapOf<String, Any>("status" to "captured", "uri" to uri)
+        data.getDoubleArrayExtra(LiveDocumentCameraActivity.EXTRA_MANUAL_CORNERS)?.let {
+          captured["manualCorners"] = it.toList()
+        }
+        captured
+      }
+    }
+
     AsyncFunction("scanDocument").SuspendBody<Map<String, Any>> {
       withContext(Dispatchers.Main.immediate) {
         val activity = activeActivity()
@@ -43,7 +73,7 @@ class DocumentScannerModule : Module() {
         if (activity !== activeActivity()) throw inactiveActivity()
 
         val result = try {
-          launchScanner(activity, sender)
+          launchActivity(activity, StartIntentSenderForResult(), IntentSenderRequest.Builder(sender).build())
         } catch (error: CancellationException) {
           throw error
         } catch (error: CodedException) {
@@ -114,8 +144,12 @@ class DocumentScannerModule : Module() {
     }
   }
 
-  private suspend fun launchScanner(activity: ComponentActivity, sender: IntentSender): ActivityResult {
-    var launcher: ActivityResultLauncher<IntentSenderRequest>? = null
+  private suspend fun <Input> launchActivity(
+    activity: ComponentActivity,
+    contract: ActivityResultContract<Input, ActivityResult>,
+    input: Input
+  ): ActivityResult {
+    var launcher: ActivityResultLauncher<Input>? = null
     var observer: DefaultLifecycleObserver? = null
 
     try {
@@ -129,11 +163,11 @@ class DocumentScannerModule : Module() {
         // Each request has its own callback, including when the previous scan was cancelled.
         launcher = activity.activityResultRegistry.register(
           "camera-document-scanner-${UUID.randomUUID()}",
-          StartIntentSenderForResult()
+          contract
         ) { result ->
           if (continuation.isActive) continuation.resume(result)
         }
-        launcher?.launch(IntentSenderRequest.Builder(sender).build())
+        launcher?.launch(input)
       }
     } finally {
       launcher?.unregister()

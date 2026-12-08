@@ -2,7 +2,13 @@ import { requireNativeModule } from 'expo';
 
 export type Point = { x: number; y: number };
 export type Corners = [Point, Point, Point, Point];
-export type DocumentPhoto = { uri: string; width: number; height: number; suggestedCorners?: number[] };
+export type DocumentPhoto = {
+  uri: string;
+  width: number;
+  height: number;
+  suggestedCorners?: number[];
+  manualCorners?: number[];
+};
 
 const minimumCrossProduct = 0.002;
 

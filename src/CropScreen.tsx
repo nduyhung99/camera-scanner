@@ -39,7 +39,8 @@ export default function CropScreen({
 }) {
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [suggestion] = useState(() => detectedCorners(photo.suggestedCorners));
-  const [corners, setCorners] = useState(() => suggestion ?? initialCorners());
+  const [manualFrame] = useState(() => detectedCorners(photo.manualCorners));
+  const [corners, setCorners] = useState(() => manualFrame ?? suggestion ?? initialCorners());
   const [processing, setProcessing] = useState(false);
   const [imageReady, setImageReady] = useState(false);
   const [error, setError] = useState<string>();
@@ -87,9 +88,11 @@ export default function CropScreen({
       <View style={styles.header}>
         <Text accessibilityRole="header" style={styles.title}>Cắt tài liệu</Text>
         <Text style={styles.instructions}>
-          {suggestion
-            ? 'Đã đề xuất viền tài liệu. Kiểm tra và chỉnh bốn góc nếu cần.'
-            : 'Kéo bốn góc sát vùng tài liệu bạn muốn giữ.'}
+          {manualFrame
+            ? 'Đang dùng khung bạn chỉnh lúc chụp. Bạn có thể chỉnh lại trước khi lưu.'
+            : suggestion
+              ? 'Đã đề xuất viền tài liệu. Kiểm tra và chỉnh bốn góc nếu cần.'
+              : 'Kéo bốn góc sát vùng tài liệu bạn muốn giữ.'}
         </Text>
       </View>
 
@@ -158,7 +161,7 @@ export default function CropScreen({
           <Pressable
             accessibilityRole="button"
             disabled={processing || !imageReady}
-            onPress={() => setCorners(suggestion ?? initialCorners())}
+            onPress={() => setCorners(manualFrame ?? suggestion ?? initialCorners())}
             style={styles.secondaryButton}
           >
             <Text style={styles.secondaryLabel}>Đặt lại góc</Text>

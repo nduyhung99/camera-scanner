@@ -22,7 +22,19 @@ private const val MAX_PAGE_EDGE = 2600
 private const val MAX_DECODE_EDGE = 3000
 private const val MAX_DETECTION_DECODE_EDGE = 1440
 private const val MIN_CROSS_PRODUCT = 0.002
-private val openCvReady by lazy { OpenCVLoader.initLocal() }
+internal val openCvReady by lazy { OpenCVLoader.initLocal() }
+
+internal fun validDocumentCorners(corners: List<Double>): Boolean {
+  if (corners.size != 8 || corners.any { it !in 0.0..1.0 }) return false
+  return (0..3).all { i ->
+    val a = 2 * i
+    val b = 2 * ((i + 1) % 4)
+    val c = 2 * ((i + 2) % 4)
+    val cross = (corners[b] - corners[a]) * (corners[c + 1] - corners[b + 1]) -
+      (corners[b + 1] - corners[a + 1]) * (corners[c] - corners[b])
+    cross >= MIN_CROSS_PRODUCT
+  }
+}
 
 internal class DocumentPhotoProcessor(cacheDirectory: File) {
   private val cache = cacheDirectory.canonicalFile
@@ -87,7 +99,7 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
   }
 
   fun crop(uri: String, corners: List<Double>): String {
-    validateCorners(corners)
+    require(validDocumentCorners(corners)) { "Crop corners must form a convex quadrilateral" }
     val file = cachedPhoto(uri)
     val source = decodePhoto(file, photoBounds(file))
     try {
@@ -173,15 +185,4 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
   private fun distance(points: FloatArray, a: Int, b: Int): Float =
     hypot(points[2 * a] - points[2 * b], points[2 * a + 1] - points[2 * b + 1])
 
-  private fun validateCorners(corners: List<Double>) {
-    require(corners.size == 8 && corners.all { it in 0.0..1.0 }) { "Invalid crop corners" }
-    for (i in 0..3) {
-      val a = 2 * i
-      val b = 2 * ((i + 1) % 4)
-      val c = 2 * ((i + 2) % 4)
-      val cross = (corners[b] - corners[a]) * (corners[c + 1] - corners[b + 1]) -
-        (corners[b + 1] - corners[a + 1]) * (corners[c] - corners[b])
-      require(cross >= MIN_CROSS_PRODUCT) { "Crop corners must form a convex quadrilateral" }
-    }
-  }
 }
