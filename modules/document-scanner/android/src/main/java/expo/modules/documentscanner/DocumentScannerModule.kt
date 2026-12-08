@@ -28,6 +28,14 @@ class DocumentScannerModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("CameraDocumentScanner")
 
+    AsyncFunction("prepareDocumentPhoto") { uri: String ->
+      photoProcessor().prepare(uri)
+    }
+
+    AsyncFunction("cropDocumentPhoto") { uri: String, corners: List<Double> ->
+      photoProcessor().crop(uri, corners)
+    }
+
     AsyncFunction("scanDocument").SuspendBody<Map<String, Any>> {
       withContext(Dispatchers.Main.immediate) {
         val activity = activeActivity()
@@ -65,6 +73,8 @@ class DocumentScannerModule : Module() {
       }
     }
   }
+
+  private fun photoProcessor() = DocumentPhotoProcessor(appContext.cacheDirectory)
 
   private fun activeActivity(): ComponentActivity {
     val activity = appContext.currentActivity as? ComponentActivity

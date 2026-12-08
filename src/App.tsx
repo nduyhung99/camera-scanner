@@ -16,6 +16,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import AboutScreen, { aboutBackground } from './AboutScreen';
 import { captureDocument } from './capture';
+import CropScreen from './CropScreen';
+import { prepareDocumentPhoto, type DocumentPhoto } from './documentCrop';
 import { scanDocument } from './scanner';
 
 type ScanSession = {
@@ -26,6 +28,7 @@ type ScanSession = {
 export default function App() {
   const [showInfo, setShowInfo] = useState(false);
   const [session, setSession] = useState<ScanSession | null>(null);
+  const [pendingCrop, setPendingCrop] = useState<{ photo: DocumentPhoto; append: boolean } | null>(null);
   const [scanning, setScanning] = useState(false);
   const [message, setMessage] = useState<string>();
   const [showCameraSettings, setShowCameraSettings] = useState(false);
@@ -42,7 +45,7 @@ export default function App() {
   }, [showInfo]);
 
   async function scanPages(mode: 'scan' | 'camera') {
-    if (scanInProgress.current) return;
+    if (scanInProgress.current || pendingCrop) return;
 
     scanInProgress.current = true;
     setScanning(true);
@@ -76,19 +79,23 @@ export default function App() {
         return;
       }
 
+      if (result.status === 'captured') {
+        try {
+          const photo = await prepareDocumentPhoto(result.uri);
+          setPendingCrop({ photo, append: mode === 'camera' });
+          setMessage(undefined);
+        } catch {
+          setMessage('Không thể mở ảnh để chỉnh bốn góc. Hãy thử chụp lại.');
+        }
+        return;
+      }
+
       if (!result.scannedImages?.length) {
         setMessage('Phiên quét chưa có trang nào. Bạn có thể thử lại.');
         return;
       }
 
-      sessionCounter.current += 1;
-      const id = sessionCounter.current;
-      const images = result.scannedImages;
-      setSession((previous) => ({
-        id,
-        images: mode === 'camera' && previous ? [...previous.images, ...images] : images,
-      }));
-      setMessage(usedCamera ? 'Đã chụp một trang. Bạn có thể chụp thêm trang.' : undefined);
+      savePages(result.scannedImages, false);
     } catch (error) {
       if (usedCamera) {
         setMessage('Không thể mở camera của thiết bị. Hãy kiểm tra camera và thử lại.');
@@ -105,6 +112,15 @@ export default function App() {
     }
   }
 
+  function savePages(images: string[], append: boolean) {
+    sessionCounter.current += 1;
+    const id = sessionCounter.current;
+    setSession((previous) => ({
+      id,
+      images: append && previous ? [...previous.images, ...images] : images,
+    }));
+  }
+
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" />
@@ -112,7 +128,20 @@ export default function App() {
         edges={showInfo ? ['top', 'left', 'right'] : undefined}
         style={[styles.screen, showInfo && styles.aboutSafeArea]}
       >
-        {showInfo ? (
+        {pendingCrop ? (
+          <CropScreen
+            photo={pendingCrop.photo}
+            onCancel={() => {
+              setPendingCrop(null);
+              setMessage('Đã hủy chỉnh trang.');
+            }}
+            onConfirm={(uri) => {
+              savePages([uri], pendingCrop.append);
+              setPendingCrop(null);
+              setMessage('Đã thêm trang đã cắt.');
+            }}
+          />
+        ) : showInfo ? (
           <AboutScreen onBack={() => setShowInfo(false)} />
         ) : (
           <>

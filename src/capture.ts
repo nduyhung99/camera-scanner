@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 type CaptureResult =
   | { status: 'permission-denied'; canAskAgain: boolean }
   | { status: 'cancel' }
-  | { status: 'success'; scannedImages: string[] };
+  | { status: 'captured'; uri: string };
 
 export async function captureDocument(): Promise<CaptureResult> {
   let permission = await ImagePicker.getCameraPermissionsAsync();
@@ -21,5 +21,7 @@ export async function captureDocument(): Promise<CaptureResult> {
   });
 
   if (capture.canceled) return { status: 'cancel' };
-  return { status: 'success', scannedImages: capture.assets.map((asset) => asset.uri) };
+  const photo = capture.assets[0];
+  if (!photo) throw new Error('Camera did not return a photo');
+  return { status: 'captured', uri: photo.uri };
 }

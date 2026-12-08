@@ -1,0 +1,152 @@
+package expo.modules.documentscanner
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.media.ExifInterface
+import android.net.Uri
+import java.io.File
+import java.io.IOException
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+
+private const val MAX_PAGE_EDGE = 2600
+private const val MAX_DECODE_EDGE = 3000
+private const val MIN_CROSS_PRODUCT = 0.002
+
+internal class DocumentPhotoProcessor(cacheDirectory: File) {
+  private val cache = cacheDirectory.canonicalFile
+
+  fun prepare(uri: String): Map<String, Any> {
+    val file = cachedPhoto(uri)
+    val bounds = photoBounds(file)
+    val orientation = ExifInterface(file.path).getAttributeInt(
+      ExifInterface.TAG_ORIENTATION,
+      ExifInterface.ORIENTATION_NORMAL
+    )
+    val rotation = orientationMatrix(orientation)
+
+    // Reuse the camera file if the editor can display it without further normalization.
+    if (rotation.isIdentity && maxOf(bounds.outWidth, bounds.outHeight) <= MAX_DECODE_EDGE) {
+      return mapOf("uri" to uri, "width" to bounds.outWidth, "height" to bounds.outHeight)
+    }
+
+    val source = decodePhoto(file, bounds)
+    try {
+      val upright = Bitmap.createBitmap(source, 0, 0, source.width, source.height, rotation, true)
+      try {
+        return mapOf(
+          "uri" to saveJpeg(upright),
+          "width" to upright.width,
+          "height" to upright.height
+        )
+      } finally {
+        if (upright !== source) upright.recycle()
+      }
+    } finally {
+      source.recycle()
+    }
+  }
+
+  fun crop(uri: String, corners: List<Double>): String {
+    validateCorners(corners)
+    val file = cachedPhoto(uri)
+    val source = decodePhoto(file, photoBounds(file))
+    try {
+      val points = FloatArray(8) { index ->
+        (corners[index] * (if (index % 2 == 0) source.width else source.height)).toFloat()
+      }
+      val width = maxOf(distance(points, 0, 1), distance(points, 3, 2))
+      val height = maxOf(distance(points, 0, 3), distance(points, 1, 2))
+      val scale = minOf(1f, MAX_PAGE_EDGE / maxOf(width, height))
+      val outputWidth = (width * scale).roundToInt().coerceAtLeast(2)
+      val outputHeight = (height * scale).roundToInt().coerceAtLeast(2)
+      val destination = floatArrayOf(
+        0f, 0f, outputWidth.toFloat(), 0f,
+        outputWidth.toFloat(), outputHeight.toFloat(), 0f, outputHeight.toFloat()
+      )
+      val transform = Matrix()
+      require(transform.setPolyToPoly(points, 0, destination, 0, 4)) { "Cannot map the crop corners" }
+
+      val page = Bitmap.createBitmap(outputWidth, outputHeight, Bitmap.Config.ARGB_8888)
+      try {
+        val canvas = Canvas(page)
+        canvas.drawColor(Color.WHITE)
+        canvas.drawBitmap(source, transform, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        return saveJpeg(page)
+      } finally {
+        page.recycle()
+      }
+    } finally {
+      source.recycle()
+    }
+  }
+
+  private fun cachedPhoto(value: String): File {
+    val uri = Uri.parse(value)
+    require(uri.scheme == "file" && uri.authority.isNullOrEmpty()) { "Expected a local camera photo" }
+    val file = File(requireNotNull(uri.path)).canonicalFile
+    require(file.path.startsWith(cache.path + File.separator)) { "Expected an app cache photo" }
+    return file
+  }
+
+  private fun photoBounds(file: File): BitmapFactory.Options {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Cannot read camera photo")
+    return bounds
+  }
+
+  private fun decodePhoto(file: File, bounds: BitmapFactory.Options): Bitmap {
+    var sampleSize = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > MAX_DECODE_EDGE) {
+      sampleSize *= 2
+    }
+    return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply {
+      inSampleSize = sampleSize
+    }) ?: throw IOException("Cannot decode camera photo")
+  }
+
+  private fun saveJpeg(bitmap: Bitmap): String {
+    val file = File.createTempFile("document-", ".jpg", cache)
+    try {
+      file.outputStream().use { stream ->
+        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 94, stream)) throw IOException("Cannot save JPEG")
+      }
+      return Uri.fromFile(file).toString()
+    } catch (error: Exception) {
+      file.delete()
+      throw error
+    }
+  }
+
+  private fun orientationMatrix(orientation: Int): Matrix = Matrix().apply {
+    when (orientation) {
+      ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> setScale(-1f, 1f)
+      ExifInterface.ORIENTATION_ROTATE_180 -> setRotate(180f)
+      ExifInterface.ORIENTATION_FLIP_VERTICAL -> setScale(1f, -1f)
+      ExifInterface.ORIENTATION_TRANSPOSE -> { setRotate(90f); postScale(-1f, 1f) }
+      ExifInterface.ORIENTATION_ROTATE_90 -> setRotate(90f)
+      ExifInterface.ORIENTATION_TRANSVERSE -> { setRotate(-90f); postScale(-1f, 1f) }
+      ExifInterface.ORIENTATION_ROTATE_270 -> setRotate(-90f)
+    }
+  }
+
+  private fun distance(points: FloatArray, a: Int, b: Int): Float =
+    hypot(points[2 * a] - points[2 * b], points[2 * a + 1] - points[2 * b + 1])
+
+  private fun validateCorners(corners: List<Double>) {
+    require(corners.size == 8 && corners.all { it in 0.0..1.0 }) { "Invalid crop corners" }
+    for (i in 0..3) {
+      val a = 2 * i
+      val b = 2 * ((i + 1) % 4)
+      val c = 2 * ((i + 2) % 4)
+      val cross = (corners[b] - corners[a]) * (corners[c + 1] - corners[b + 1]) -
+        (corners[b + 1] - corners[a + 1]) * (corners[c] - corners[b])
+      require(cross >= MIN_CROSS_PRODUCT) { "Crop corners must form a convex quadrilateral" }
+    }
+  }
+}
