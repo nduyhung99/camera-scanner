@@ -30,9 +30,11 @@ final class DocumentCornerDetector {
     Mat colorEdges = new Mat();
     Mat nearbyEdges = new Mat();
     Mat closed = new Mat();
+    Mat colorRegions = new Mat();
     Mat hierarchy = new Mat();
     Mat kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, new Size(5, 5));
     List<MatOfPoint> contours = new ArrayList<>();
+    List<MatOfPoint> regionContours = new ArrayList<>();
     try {
       Imgproc.resize(rgb, image, new Size(), scale, scale, Imgproc.INTER_AREA);
       int width = image.cols();
@@ -53,12 +55,23 @@ final class DocumentCornerDetector {
       Imgproc.dilate(edges, nearbyEdges, kernel);
       Imgproc.morphologyEx(edges, closed, Imgproc.MORPH_CLOSE, kernel);
       Imgproc.findContours(closed, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_NONE);
+
+      // A colored surround can have stronger inner edges than its rounded exterior.
+      // Its contiguous saturated region supplies an additional outer contour.
+      double saturationThreshold = Imgproc.threshold(
+          saturation, colorRegions, 0, 255, Imgproc.THRESH_BINARY | Imgproc.THRESH_OTSU);
+      Imgproc.threshold(saturation, colorRegions, Math.max(48, saturationThreshold), 255, Imgproc.THRESH_BINARY);
+      Imgproc.morphologyEx(colorRegions, colorRegions, Imgproc.MORPH_CLOSE, kernel);
+      Imgproc.findContours(colorRegions, regionContours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_NONE);
+
       byte[] edgeMap = new byte[width * height];
       nearbyEdges.get(0, 0, edgeMap);
 
       double bestScore = 0;
       Point[] best = null;
-      for (MatOfPoint contour : contours) {
+      List<MatOfPoint> candidates = new ArrayList<>(contours);
+      candidates.addAll(regionContours);
+      for (MatOfPoint contour : candidates) {
         if (Math.abs(Imgproc.contourArea(contour)) < width * height * 0.07) continue;
         Point[] boundary = contour.toArray();
         MatOfPoint2f curve = new MatOfPoint2f(boundary);
@@ -84,7 +97,8 @@ final class DocumentCornerDetector {
       return best == null ? null : normalizedCorners(best, width, height);
     } finally {
       for (MatOfPoint contour : contours) contour.release();
-      for (Mat mat : new Mat[]{image, gray, hsv, saturation, edges, colorEdges, nearbyEdges, closed, hierarchy, kernel}) {
+      for (MatOfPoint contour : regionContours) contour.release();
+      for (Mat mat : new Mat[]{image, gray, hsv, saturation, edges, colorEdges, nearbyEdges, closed, colorRegions, hierarchy, kernel}) {
         mat.release();
       }
     }
