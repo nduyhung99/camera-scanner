@@ -2,7 +2,7 @@ import { requireNativeModule } from 'expo';
 
 export type Point = { x: number; y: number };
 export type Corners = [Point, Point, Point, Point];
-export type DocumentPhoto = { uri: string; width: number; height: number };
+export type DocumentPhoto = { uri: string; width: number; height: number; suggestedCorners?: number[] };
 
 const minimumCrossProduct = 0.002;
 
@@ -22,12 +22,21 @@ export function moveCorner(corners: Corners, index: number, point: Point): Corne
     x: Math.max(0, Math.min(1, point.x)),
     y: Math.max(0, Math.min(1, point.y)),
   };
-  const [a, b, c, d] = next;
-  if (cross(a, b, c) < minimumCrossProduct || cross(b, c, d) < minimumCrossProduct ||
-    cross(c, d, a) < minimumCrossProduct || cross(d, a, b) < minimumCrossProduct) {
-    return corners;
+  return isConvex(next) ? next : corners;
+}
+
+export function detectedCorners(values: number[] | undefined): Corners | undefined {
+  if (values?.length !== 8 || !values.every((value) => Number.isFinite(value) && value >= 0 && value <= 1)) {
+    return undefined;
   }
-  return next;
+  const [ax, ay, bx, by, cx, cy, dx, dy] = values as [number, number, number, number, number, number, number, number];
+  const corners: Corners = [{ x: ax, y: ay }, { x: bx, y: by }, { x: cx, y: cy }, { x: dx, y: dy }];
+  return isConvex(corners) ? corners : undefined;
+}
+
+function isConvex([a, b, c, d]: Corners) {
+  return cross(a, b, c) >= minimumCrossProduct && cross(b, c, d) >= minimumCrossProduct &&
+    cross(c, d, a) >= minimumCrossProduct && cross(d, a, b) >= minimumCrossProduct;
 }
 
 function cross(a: Point, b: Point, c: Point) {

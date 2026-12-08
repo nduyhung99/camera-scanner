@@ -10,7 +10,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 
-import { cropDocumentPhoto, initialCorners, moveCorner, type DocumentPhoto, type Point } from './documentCrop';
+import { cropDocumentPhoto, detectedCorners, initialCorners, moveCorner, type DocumentPhoto, type Point } from './documentCrop';
 
 const handleRadius = 22;
 
@@ -38,7 +38,8 @@ export default function CropScreen({
   onConfirm: (uri: string) => void;
 }) {
   const [area, setArea] = useState({ width: 0, height: 0 });
-  const [corners, setCorners] = useState(initialCorners);
+  const [suggestion] = useState(() => detectedCorners(photo.suggestedCorners));
+  const [corners, setCorners] = useState(() => suggestion ?? initialCorners());
   const [processing, setProcessing] = useState(false);
   const [imageReady, setImageReady] = useState(false);
   const [error, setError] = useState<string>();
@@ -85,7 +86,11 @@ export default function CropScreen({
     <View style={styles.screen}>
       <View style={styles.header}>
         <Text accessibilityRole="header" style={styles.title}>Cắt tài liệu</Text>
-        <Text style={styles.instructions}>Kéo bốn góc sát vùng tài liệu bạn muốn giữ.</Text>
+        <Text style={styles.instructions}>
+          {suggestion
+            ? 'Đã đề xuất viền tài liệu. Kiểm tra và chỉnh bốn góc nếu cần.'
+            : 'Kéo bốn góc sát vùng tài liệu bạn muốn giữ.'}
+        </Text>
       </View>
 
       <View style={styles.preview}>
@@ -153,7 +158,7 @@ export default function CropScreen({
           <Pressable
             accessibilityRole="button"
             disabled={processing || !imageReady}
-            onPress={() => setCorners(initialCorners())}
+            onPress={() => setCorners(suggestion ?? initialCorners())}
             style={styles.secondaryButton}
           >
             <Text style={styles.secondaryLabel}>Đặt lại góc</Text>

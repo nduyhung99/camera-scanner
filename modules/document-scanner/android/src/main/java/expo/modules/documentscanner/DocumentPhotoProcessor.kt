@@ -8,6 +8,11 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.media.ExifInterface
 import android.net.Uri
+import android.util.Log
+import org.opencv.android.OpenCVLoader
+import org.opencv.android.Utils
+import org.opencv.core.Mat
+import org.opencv.imgproc.Imgproc
 import java.io.File
 import java.io.IOException
 import kotlin.math.hypot
@@ -15,7 +20,9 @@ import kotlin.math.roundToInt
 
 private const val MAX_PAGE_EDGE = 2600
 private const val MAX_DECODE_EDGE = 3000
+private const val MAX_DETECTION_DECODE_EDGE = 1440
 private const val MIN_CROSS_PRODUCT = 0.002
+private val openCvReady by lazy { OpenCVLoader.initLocal() }
 
 internal class DocumentPhotoProcessor(cacheDirectory: File) {
   private val cache = cacheDirectory.canonicalFile
@@ -31,24 +38,52 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
 
     // Reuse the camera file if the editor can display it without further normalization.
     if (rotation.isIdentity && maxOf(bounds.outWidth, bounds.outHeight) <= MAX_DECODE_EDGE) {
-      return mapOf("uri" to uri, "width" to bounds.outWidth, "height" to bounds.outHeight)
+      return preparedPhoto(uri, bounds.outWidth, bounds.outHeight)
     }
 
     val source = decodePhoto(file, bounds)
-    try {
+    val photo = try {
       val upright = Bitmap.createBitmap(source, 0, 0, source.width, source.height, rotation, true)
       try {
-        return mapOf(
-          "uri" to saveJpeg(upright),
-          "width" to upright.width,
-          "height" to upright.height
-        )
+        Triple(saveJpeg(upright), upright.width, upright.height)
       } finally {
         if (upright !== source) upright.recycle()
       }
     } finally {
       source.recycle()
     }
+    return preparedPhoto(photo.first, photo.second, photo.third)
+  }
+
+  private fun preparedPhoto(uri: String, width: Int, height: Int): Map<String, Any> {
+    val result = mutableMapOf<String, Any>("uri" to uri, "width" to width, "height" to height)
+    suggestCorners(cachedPhoto(uri))?.let { result["suggestedCorners"] = it }
+    return result
+  }
+
+  private fun suggestCorners(file: File): List<Double>? = try {
+    if (!openCvReady) {
+      null
+    } else {
+      val bitmap = decodePhoto(file, photoBounds(file), MAX_DETECTION_DECODE_EDGE)
+      val rgba = Mat()
+      val rgb = Mat()
+      try {
+        Utils.bitmapToMat(bitmap, rgba)
+        Imgproc.cvtColor(rgba, rgb, Imgproc.COLOR_RGBA2RGB)
+        DocumentCornerDetector.detect(rgb)?.toList()
+      } finally {
+        rgba.release()
+        rgb.release()
+        bitmap.recycle()
+      }
+    }
+  } catch (error: Exception) {
+    Log.w("CameraDocumentScanner", "Could not suggest document corners", error)
+    null
+  } catch (error: LinkageError) {
+    Log.w("CameraDocumentScanner", "OpenCV unavailable for corner suggestions", error)
+    null
   }
 
   fun crop(uri: String, corners: List<Double>): String {
@@ -100,9 +135,9 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
     return bounds
   }
 
-  private fun decodePhoto(file: File, bounds: BitmapFactory.Options): Bitmap {
+  private fun decodePhoto(file: File, bounds: BitmapFactory.Options, maxEdge: Int = MAX_DECODE_EDGE): Bitmap {
     var sampleSize = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > MAX_DECODE_EDGE) {
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > maxEdge) {
       sampleSize *= 2
     }
     return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply {
