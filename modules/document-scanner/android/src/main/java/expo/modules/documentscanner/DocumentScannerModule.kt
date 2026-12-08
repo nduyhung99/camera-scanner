@@ -28,7 +28,7 @@ class DocumentScannerModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("CameraDocumentScanner")
 
-    AsyncFunction("scanDocument").SuspendBody {
+    AsyncFunction("scanDocument").SuspendBody<Map<String, Any>> {
       withContext(Dispatchers.Main.immediate) {
         val activity = activeActivity()
         val sender = requestScanner(activity)
