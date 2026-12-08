@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Camera Scanner",
+    "slug": "camera-scanner",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "ios": {
+      "bundleIdentifier": "com.nduyhung99.camerascanner",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.nduyhung99.camerascanner"
+    },
+    "plugins": [
+      [
+        "react-native-document-scanner-plugin",
+        {
+          "cameraPermission": "Cho phép Camera Scanner sử dụng camera để quét tài liệu."
+        }
+      ]
+    ]
+  }
+}

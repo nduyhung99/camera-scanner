@@ -1,0 +1,53 @@
+name: Build Android installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      method:
+        description: EAS signed APK or a standalone test APK signed with the debug key
+        type: choice
+        options:
+          - eas
+          - github-test-apk
+        default: eas
+
+permissions:
+  contents: read
+
+jobs:
+  eas:
+    if: inputs.method == 'eas'
+    uses: ./.github/workflows/eas-install.yml
+    with:
+      platform: android
+      profile: android-install
+    secrets:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+  test-apk:
+    if: inputs.method == 'github-test-apk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - name: Generate Android project
+        run: npx expo prebuild --platform android --no-install
+      - name: Build standalone test APK
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: camera-scanner-android-test-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error

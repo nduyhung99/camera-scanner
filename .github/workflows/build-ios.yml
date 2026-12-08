@@ -1,0 +1,24 @@
+name: Build iOS installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      distribution:
+        description: Choose an installer for registered devices or a TestFlight archive
+        type: choice
+        options:
+          - ios-install
+          - ios-testflight
+        default: ios-install
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/eas-install.yml
+    with:
+      platform: ios
+      profile: ${{ inputs.distribution }}
+    secrets:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}

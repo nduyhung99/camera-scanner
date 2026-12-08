@@ -1,0 +1,48 @@
+# Camera Scanner
+
+Prototype React Native và TypeScript cho Android và iOS. Nút **Quét tài liệu** mở ML Kit Document Scanner trên Android hoặc VisionKit trên iOS. Sau khi xác nhận, ứng dụng hiển thị ảnh JPEG từng trang theo thứ tự SDK trả về. Hủy hoặc gặp lỗi khi quét sẽ giữ bản xem trước hiện tại. Ảnh được xem trực tiếp từ URI do SDK trả về và màn hình xem trước dùng dữ liệu của phiên đang mở.
+
+## Chạy trên máy thật để phát triển
+
+Dùng Node.js 24 và chạy `npm ci`. Dùng bản build native vì plugin quét tài liệu cần mã Kotlin và Swift.
+
+| Thiết bị | Lệnh | Điều kiện |
+| --- | --- | --- |
+| Android | `npm run android -- --device` | Android SDK, USB debugging và điện thoại có Google Play Services. |
+| iPhone | `npm run ios -- --device` | macOS, Xcode và team ký ứng dụng cho iPhone trong Xcode. |
+
+## Tạo file cài qua GitHub Actions
+
+| Workflow | Lựa chọn | Kết quả |
+| --- | --- | --- |
+| **Build Android installer** | `github-test-apk` | APK thử nghiệm có sẵn gói JavaScript. Tải ZIP trong **Artifacts**, giải nén và mở APK trên điện thoại. Cách này dùng khóa debug và chạy độc lập với EAS. |
+| **Build Android installer** | `eas` | APK đã ký dùng hồ sơ `android-install`. |
+| **Build iOS installer** | `ios-install` | IPA cài nội bộ qua liên kết EAS trên iPhone có UDID đã đăng ký và nằm trong provisioning profile. |
+| **Build iOS installer** | `ios-testflight` | IPA đã ký để gửi lên App Store Connect. Người thử cài qua TestFlight sau khi bản dựng được Apple xử lý. |
+
+APK thử nghiệm và APK EAS có thể dùng hai khóa ký khác nhau. Khi chuyển giữa hai nguồn cài, Android có thể yêu cầu gỡ bản đang cài trước.
+
+### Thiết lập EAS một lần
+
+1. Đăng nhập bằng `npx eas-cli@27.11.0 login`. Chạy `npx eas-cli@27.11.0 init`, tạo hoặc liên kết dự án EAS dành riêng cho Camera Scanner, rồi commit thay đổi `app.json` có mã dự án.
+2. Nếu cài nội bộ iOS, đăng ký thiết bị bằng `npx eas-cli@27.11.0 device:create`. iOS cần tài khoản Apple Developer và thông tin ký cho bundle ID `com.nduyhung99.camerascanner`.
+3. Chạy lệnh build tương tác cho mỗi hồ sơ dùng lần đầu để thiết lập khóa ký.
+
+   ```sh
+   npx eas-cli@27.11.0 build --platform android --profile android-install
+   npx eas-cli@27.11.0 build --platform ios --profile ios-install
+   npx eas-cli@27.11.0 build --platform ios --profile ios-testflight
+   ```
+
+4. Lưu Expo access token vào GitHub Actions secret `EXPO_TOKEN` của repo này. Chọn workflow và bấm **Run workflow**. Link tải và trang cài EAS sẽ ở **Summary**.
+5. Nếu dùng TestFlight, gửi bản dựng bằng `npx eas-cli@27.11.0 submit --platform ios --id <build-id>`.
+
+[APK qua EAS](https://docs.expo.dev/build-reference/apk/) · [Cài nội bộ qua EAS](https://docs.expo.dev/build/internal-distribution/)
+
+## Kiểm thử giai đoạn 1
+
+1. Trên mỗi máy, quét ba trang có số đánh dấu. Chụp lệch một trang, chỉnh lại viền ngay trong màn hình quét rồi xác nhận.
+2. Kiểm tra số lượng, thứ tự và khả năng đọc ảnh ở màn hình xem lại. Bấm quét lại rồi hủy và kiểm tra bản trước còn hiển thị.
+3. Thử với chế độ máy bay sau lần quét đầu. Trên Android, lần đầu có thể cần mạng để Google Play Services tải thành phần quét. Ghi lại đời máy, phiên bản hệ điều hành và kết quả từng lượt.
+
+`npm run typecheck` và `npm run lint` kiểm tra mã TypeScript. Chỉnh thứ tự thủ công, lưu bản nháp lâu dài và xuất PDF thuộc các giai đoạn tiếp theo.

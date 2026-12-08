@@ -1,0 +1,78 @@
+name: Build signed installer with Expo
+
+on:
+  workflow_call:
+    inputs:
+      platform:
+        type: string
+        required: true
+      profile:
+        type: string
+        required: true
+    secrets:
+      EXPO_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eas-install-${{ inputs.platform }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build and sign with EAS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PLATFORM: ${{ inputs.platform }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          if [[ -z "$EXPO_TOKEN" ]]; then
+            echo "::error::Add EXPO_TOKEN to this repository's Actions secrets."
+            exit 1
+          fi
+          if ! node -e 'process.exit(require("./app.json").expo.extra?.eas?.projectId ? 0 : 1)'; then
+            echo "::error::Run eas init and commit this app's EAS project ID in app.json."
+            exit 1
+          fi
+          npx --yes eas-cli@27.11.0 build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --wait --json > "$RUNNER_TEMP/eas-build.json"
+      - name: Show installer links
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync, readFileSync } from 'node:fs';
+
+          const [build] = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/eas-build.json', 'utf8'));
+          const [owner, slug, id] = [build.app.ownerAccount.name, build.app.slug, build.id].map(encodeURIComponent);
+          const page = `https://expo.dev/accounts/${owner}/projects/${slug}/builds/${id}`;
+          const download = new URL(build.artifacts.buildUrl);
+          if (download.protocol !== 'https:') throw new Error('Expected an HTTPS download link');
+
+          const instructions = {
+            'android-install': 'Download and open the APK on the Android device.',
+            'ios-install': 'Open the EAS build page on an iPhone registered for this build.',
+            'ios-testflight': 'Submit the archive to App Store Connect to distribute through TestFlight.',
+          };
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+            '## Camera Scanner',
+            '',
+            `[EAS build and installation page](${page})`,
+            '',
+            `[Download the signed file](${download.href})`,
+            '',
+            instructions[process.env.PROFILE],
+            '',
+          ].join('\n'));
+          JS
