@@ -28,42 +28,40 @@ class DocumentScannerModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("CameraDocumentScanner")
 
-    AsyncFunction("scanDocument") {
-      SuspendBody {
-        withContext(Dispatchers.Main.immediate) {
-          val activity = activeActivity()
-          val sender = requestScanner(activity)
-          if (activity !== activeActivity()) throw inactiveActivity()
+    AsyncFunction("scanDocument").SuspendBody {
+      withContext(Dispatchers.Main.immediate) {
+        val activity = activeActivity()
+        val sender = requestScanner(activity)
+        if (activity !== activeActivity()) throw inactiveActivity()
 
-          val result = try {
-            launchScanner(activity, sender)
-          } catch (error: CancellationException) {
-            throw error
-          } catch (error: CodedException) {
-            throw error
-          } catch (error: Exception) {
-            throw scanError("ERR_SCAN_LAUNCH", error)
-          }
-
-          if (result.data?.hasExtra(StartIntentSenderForResult.EXTRA_SEND_INTENT_EXCEPTION) == true) {
-            throw scanError("ERR_SCAN_LAUNCH")
-          }
-          if (result.resultCode == Activity.RESULT_CANCELED) {
-            return@withContext mapOf("status" to "cancel")
-          }
-          if (result.resultCode != Activity.RESULT_OK) {
-            throw scanError("ERR_SCAN_RESULT")
-          }
-
-          val images = try {
-            GmsDocumentScanningResult.fromActivityResultIntent(result.data)
-              ?.pages.orEmpty()
-              .map { it.imageUri.toString() }
-          } catch (error: Exception) {
-            throw scanError("ERR_SCAN_RESULT", error)
-          }
-          mapOf("status" to "success", "scannedImages" to images)
+        val result = try {
+          launchScanner(activity, sender)
+        } catch (error: CancellationException) {
+          throw error
+        } catch (error: CodedException) {
+          throw error
+        } catch (error: Exception) {
+          throw scanError("ERR_SCAN_LAUNCH", error)
         }
+
+        if (result.data?.hasExtra(StartIntentSenderForResult.EXTRA_SEND_INTENT_EXCEPTION) == true) {
+          throw scanError("ERR_SCAN_LAUNCH")
+        }
+        if (result.resultCode == Activity.RESULT_CANCELED) {
+          return@withContext mapOf("status" to "cancel")
+        }
+        if (result.resultCode != Activity.RESULT_OK) {
+          throw scanError("ERR_SCAN_RESULT")
+        }
+
+        val images = try {
+          GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+            ?.pages.orEmpty()
+            .map { it.imageUri.toString() }
+        } catch (error: Exception) {
+          throw scanError("ERR_SCAN_RESULT", error)
+        }
+        mapOf("status" to "success", "scannedImages" to images)
       }
     }
   }
