@@ -10,6 +10,13 @@ on:
           - eas
           - github-test-apk
         default: eas
+      publish_apk:
+        description: Publish the signed EAS APK to GitHub Releases for in-app downloads
+        type: boolean
+        default: false
+
+concurrency:
+  group: android-installer
 
 permissions:
   contents: read
@@ -29,6 +36,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
+      - name: Check publication option
+        if: inputs.publish_apk
+        run: |
+          echo "::error::Select the eas method to publish a signed APK."
+          exit 1
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
@@ -47,7 +59,38 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
+        id: upload
         with:
           name: camera-scanner-android-test-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+      - name: Show test APK download
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: printf '[Download the test APK archive](%s)\n' "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    if: inputs.method == 'eas' && inputs.publish_apk
+    needs: eas
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Update public APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_URL: ${{ needs.eas.outputs.artifact_url }}
+        run: |
+          test -n "$APK_URL"
+          tag=android-apk
+          asset="$RUNNER_TEMP/camera-scanner.apk"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --output "$asset" "$APK_URL"
+          unzip -tq "$asset"
+          unzip -Z1 "$asset" | grep -Fx 'AndroidManifest.xml'
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "$asset" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" "$asset" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title 'Camera Scanner · Android APK' --latest=false --notes 'Signed Camera Scanner APK for Android.'
+          fi
+          printf '[Download the published APK](https://github.com/%s/releases/download/%s/camera-scanner.apk)\n' "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"

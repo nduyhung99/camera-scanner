@@ -9,6 +9,10 @@ on:
       profile:
         type: string
         required: true
+    outputs:
+      artifact_url:
+        description: Signed installer download URL from EAS
+        value: ${{ jobs.build.outputs.artifact_url }}
     secrets:
       EXPO_TOKEN:
         required: true
@@ -23,6 +27,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      artifact_url: ${{ steps.summary.outputs.artifact_url }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -48,6 +54,7 @@ jobs:
           fi
           npx --yes eas-cli@27.11.0 build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --wait --json > "$RUNNER_TEMP/eas-build.json"
       - name: Show installer links
+        id: summary
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
@@ -59,6 +66,7 @@ jobs:
           const page = `https://expo.dev/accounts/${owner}/projects/${slug}/builds/${id}`;
           const download = new URL(build.artifacts.buildUrl);
           if (download.protocol !== 'https:') throw new Error('Expected an HTTPS download link');
+          appendFileSync(process.env.GITHUB_OUTPUT, 'artifact_url=' + download.href + '\n');
 
           const instructions = {
             'android-install': 'Download and open the APK on the Android device.',

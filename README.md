@@ -13,12 +13,18 @@ Dùng Node.js 24 và chạy `npm ci`. Dùng bản build native. Android mở ML 
 
 ## Tạo file cài qua GitHub Actions
 
+Trong ứng dụng, mở **Thông tin** để xem phiên bản, mở trang GitHub Actions, tải APK công khai hoặc sao chép liên kết tải.
+
 | Workflow | Lựa chọn | Kết quả |
 | --- | --- | --- |
-| **Build Android installer** | `github-test-apk` | APK thử nghiệm có sẵn gói JavaScript. Tải ZIP trong **Artifacts**, giải nén và mở APK trên điện thoại. Cách này dùng khóa debug và chạy độc lập với EAS. |
-| **Build Android installer** | `eas` | APK đã ký dùng hồ sơ `android-install`. |
-| **Build iOS installer** | `ios-install` | IPA cài nội bộ qua liên kết EAS trên iPhone có UDID đã đăng ký và nằm trong provisioning profile. |
+| [Build Android installer](https://github.com/nduyhung99/camera-scanner/actions/workflows/build-android.yml) | `github-test-apk` | APK thử nghiệm có sẵn gói JavaScript. Tải ZIP trong **Artifacts**, giải nén và mở APK trên điện thoại. Cách này dùng khóa debug và chạy độc lập với EAS. |
+| [Build Android installer](https://github.com/nduyhung99/camera-scanner/actions/workflows/build-android.yml) | `eas` | APK đã ký dùng hồ sơ `android-install`. Bật `publish_apk` để cập nhật bản công khai ở GitHub Releases. |
+| [Build iOS installer](https://github.com/nduyhung99/camera-scanner/actions/workflows/build-ios.yml) | `ios-install` | IPA cài nội bộ qua liên kết EAS trên iPhone có UDID đã đăng ký và nằm trong provisioning profile. |
 | **Build iOS installer** | `ios-testflight` | IPA đã ký để gửi lên App Store Connect. Người thử cài qua TestFlight sau khi bản dựng được Apple xử lý. |
+
+Để tự phát hành APK từ GitHub, mở **Build Android installer → Run workflow**, chọn nhánh và phương thức `eas`, bật **publish_apk** rồi chạy. Sau khi job **publish** thành công, nút **Tải APK đã phát hành** trong ứng dụng và các liên kết dưới đây đều mở bản APK mới. APK công khai có sau lượt phát hành đầu tiên.
+
+[Tải APK](https://github.com/nduyhung99/camera-scanner/releases/download/android-apk/camera-scanner.apk) · [Trang phát hành APK](https://github.com/nduyhung99/camera-scanner/releases/tag/android-apk)
 
 APK thử nghiệm và APK EAS có thể dùng hai khóa ký khác nhau. Khi chuyển giữa hai nguồn cài, Android có thể yêu cầu gỡ bản đang cài trước.
 
@@ -36,6 +42,8 @@ APK thử nghiệm và APK EAS có thể dùng hai khóa ký khác nhau. Khi chu
 
 4. Lưu Expo access token vào GitHub Actions secret `EXPO_TOKEN` của repo này. Chọn workflow và bấm **Run workflow**. Link tải và trang cài EAS sẽ ở **Summary**.
 5. Nếu dùng TestFlight, gửi bản dựng bằng `npx eas-cli@27.11.0 submit --platform ios --id <build-id>`.
+
+Để hiện nút **Mở bản cài iOS** trong ứng dụng, đặt `EXPO_PUBLIC_IOS_INSTALL_URL` thành liên kết HTTPS có thể chia sẻ trước khi build, chẳng hạn liên kết cài EAS hoặc lời mời TestFlight. Với EAS cloud, đặt biến trong môi trường EAS của hồ sơ build.
 
 [APK qua EAS](https://docs.expo.dev/build-reference/apk/) · [Cài nội bộ qua EAS](https://docs.expo.dev/build/internal-distribution/)
 

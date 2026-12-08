@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   FlatList,
   Image,
   Platform,
@@ -12,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
+import AboutScreen from './AboutScreen';
 import { scanDocument } from './scanner';
 
 type ScanSession = {
@@ -20,11 +22,21 @@ type ScanSession = {
 };
 
 export default function App() {
+  const [showInfo, setShowInfo] = useState(false);
   const [session, setSession] = useState<ScanSession | null>(null);
   const [scanning, setScanning] = useState(false);
   const [message, setMessage] = useState<string>();
   const scanInProgress = useRef(false);
   const sessionCounter = useRef(0);
+
+  useEffect(() => {
+    if (!showInfo || Platform.OS !== 'android') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setShowInfo(false);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [showInfo]);
 
   async function scanPages() {
     if (scanInProgress.current) return;
@@ -69,59 +81,75 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" />
       <SafeAreaView style={styles.screen}>
-        <View style={styles.header}>
-          <Text accessibilityRole="header" style={styles.title}>Camera Scanner</Text>
-          <Text style={styles.subtitle}>Quét nhiều trang trong một phiên</Text>
-        </View>
-
-        {session ? (
-          <FlatList
-            key={session.id}
-            style={styles.pages}
-            contentContainerStyle={styles.pageList}
-            data={session.images}
-            keyExtractor={(uri, index) => `${index}-${uri}`}
-            ListHeaderComponent={
-              <Text accessibilityRole="header" style={styles.sectionTitle}>
-                Bản quét · {session.images.length} trang
-              </Text>
-            }
-            renderItem={({ item, index }) => <ScanPage uri={item} page={index + 1} />}
-          />
+        {showInfo ? (
+          <AboutScreen onBack={() => setShowInfo(false)} />
         ) : (
-          <View style={styles.empty}>
-            <View style={styles.documentIcon} accessible={false}>
-              <View style={styles.documentLine} />
-              <View style={styles.documentLine} />
-              <View style={[styles.documentLine, styles.shortLine]} />
+          <>
+            <View style={styles.header}>
+              <View style={styles.headerRow}>
+                <Text accessibilityRole="header" style={styles.title}>Camera Scanner</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={scanning}
+                  onPress={() => setShowInfo(true)}
+                  style={({ pressed }) => [styles.infoButton, (pressed || scanning) && styles.buttonDimmed]}
+                >
+                  <Text style={styles.infoLabel}>Thông tin</Text>
+                </Pressable>
+              </View>
+              <Text style={styles.subtitle}>Quét nhiều trang trong một phiên</Text>
             </View>
-            <Text style={styles.sectionTitle}>Chưa có bản quét</Text>
-            <Text style={styles.emptyDescription}>
-              Đặt tài liệu trên mặt phẳng và để lộ cả bốn góc.
-            </Text>
-          </View>
-        )}
 
-        <View style={styles.actions}>
-          {message ? (
-            <Text accessibilityRole="alert" style={styles.message}>{message}</Text>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: scanning, busy: scanning }}
-            disabled={scanning}
-            onPress={scanPages}
-            style={({ pressed }) => [
-              styles.button,
-              (pressed || scanning) && styles.buttonDimmed,
-            ]}
-          >
-            {scanning ? <ActivityIndicator color="#fff" /> : null}
-            <Text style={styles.buttonText}>
-              {scanning ? 'Đang quét…' : session ? 'Quét tài liệu mới' : 'Quét tài liệu'}
-            </Text>
-          </Pressable>
-        </View>
+            {session ? (
+              <FlatList
+                key={session.id}
+                style={styles.pages}
+                contentContainerStyle={styles.pageList}
+                data={session.images}
+                keyExtractor={(uri, index) => `${index}-${uri}`}
+                ListHeaderComponent={
+                  <Text accessibilityRole="header" style={styles.sectionTitle}>
+                    Bản quét · {session.images.length} trang
+                  </Text>
+                }
+                renderItem={({ item, index }) => <ScanPage uri={item} page={index + 1} />}
+              />
+            ) : (
+              <View style={styles.empty}>
+                <View style={styles.documentIcon} accessible={false}>
+                  <View style={styles.documentLine} />
+                  <View style={styles.documentLine} />
+                  <View style={[styles.documentLine, styles.shortLine]} />
+                </View>
+                <Text style={styles.sectionTitle}>Chưa có bản quét</Text>
+                <Text style={styles.emptyDescription}>
+                  Đặt tài liệu trên mặt phẳng và để lộ cả bốn góc.
+                </Text>
+              </View>
+            )}
+
+            <View style={styles.actions}>
+              {message ? (
+                <Text accessibilityRole="alert" style={styles.message}>{message}</Text>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: scanning, busy: scanning }}
+                disabled={scanning}
+                onPress={scanPages}
+                style={({ pressed }) => [
+                  styles.button,
+                  (pressed || scanning) && styles.buttonDimmed,
+                ]}
+              >
+                {scanning ? <ActivityIndicator color="#fff" /> : null}
+                <Text style={styles.buttonText}>
+                  {scanning ? 'Đang quét…' : session ? 'Quét tài liệu mới' : 'Quét tài liệu'}
+                </Text>
+              </Pressable>
+            </View>
+          </>
+        )}
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -151,7 +179,10 @@ function ScanPage({ uri, page }: { uri: string; page: number }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4F6F2' },
   header: { paddingHorizontal: 24, paddingVertical: 20, gap: 5 },
-  title: { fontSize: 30, fontWeight: '800', color: '#16251E' },
+  headerRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  infoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: '#E0EBE2', borderRadius: 10, paddingHorizontal: 12 },
+  infoLabel: { color: '#1E523F', fontSize: 14, fontWeight: '700' },
+  title: { flexShrink: 1, fontSize: 30, fontWeight: '800', color: '#16251E' },
   subtitle: { fontSize: 15, color: '#42594E' },
   empty: { flex: 1, padding: 24, alignItems: 'center', justifyContent: 'center', gap: 12 },
   documentIcon: {
