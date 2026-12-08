@@ -18,11 +18,12 @@ Trong ứng dụng, mở **Thông tin** để xem phiên bản, mở trang GitHu
 | Workflow | Lựa chọn | Kết quả |
 | --- | --- | --- |
 | [Build Android installer](https://github.com/nduyhung99/camera-scanner/actions/workflows/build-android.yml) | `github-test-apk` | APK thử nghiệm có sẵn gói JavaScript. Tải ZIP trong **Artifacts**, giải nén và mở APK trên điện thoại. Cách này dùng khóa debug và chạy độc lập với EAS. |
+| [Build Android installer](https://github.com/nduyhung99/camera-scanner/actions/workflows/build-android.yml) | `eas-local` | APK đã ký trên runner GitHub bằng khóa lưu ở Expo. Dùng `EXPO_TOKEN` và không dùng lượt build Android trên Expo Cloud. |
 | [Build Android installer](https://github.com/nduyhung99/camera-scanner/actions/workflows/build-android.yml) | `eas` | APK đã ký dùng hồ sơ `android-install`. Bật `publish_apk` để cập nhật bản công khai ở GitHub Releases. |
 | [Build iOS installer](https://github.com/nduyhung99/camera-scanner/actions/workflows/build-ios.yml) | `ios-install` | IPA cài nội bộ qua liên kết EAS trên iPhone có UDID đã đăng ký và nằm trong provisioning profile. |
 | **Build iOS installer** | `ios-testflight` | IPA đã ký để gửi lên App Store Connect. Người thử cài qua TestFlight sau khi bản dựng được Apple xử lý. |
 
-Để tự phát hành APK từ GitHub, mở **Build Android installer → Run workflow**, chọn nhánh và phương thức `eas`, bật **publish_apk** rồi chạy. Sau khi job **publish** thành công, nút **Tải APK đã phát hành** trong ứng dụng và các liên kết dưới đây đều mở bản APK mới. APK công khai có sau lượt phát hành đầu tiên.
+Để tự phát hành APK từ GitHub, mở **Build Android installer → Run workflow**, chọn nhánh và phương thức `eas-local`, bật **publish_apk** rồi chạy. Sau khi job **publish** thành công, nút **Tải APK đã phát hành** trong ứng dụng và các liên kết dưới đây đều mở bản APK mới. APK công khai có sau lượt phát hành đầu tiên.
 
 [Tải APK](https://github.com/nduyhung99/camera-scanner/releases/download/android-apk/camera-scanner.apk) · [Trang phát hành APK](https://github.com/nduyhung99/camera-scanner/releases/tag/android-apk)
 

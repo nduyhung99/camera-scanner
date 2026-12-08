@@ -4,12 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       method:
-        description: EAS signed APK or a standalone test APK signed with the debug key
+        description: Signed APK on GitHub or Expo, or a standalone test APK signed with the debug key
         type: choice
         options:
+          - eas-local
           - eas
           - github-test-apk
-        default: eas
+        default: eas-local
       publish_apk:
         description: Publish the signed EAS APK to GitHub Releases for in-app downloads
         type: boolean
@@ -31,6 +32,44 @@ jobs:
     secrets:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
+  eas-local:
+    if: inputs.method == 'eas-local'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - name: Build on GitHub with the Expo signing key
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [[ -z "$EXPO_TOKEN" ]]; then
+            echo "::error::Add EXPO_TOKEN to this repository's Actions secrets."
+            exit 1
+          fi
+          npx --yes eas-cli@27.11.0 build --platform android --profile android-install \
+            --local --non-interactive --output "$RUNNER_TEMP/camera-scanner.apk"
+      - uses: actions/upload-artifact@v4
+        id: upload
+        with:
+          name: camera-scanner-android-signed-apk
+          path: ${{ runner.temp }}/camera-scanner.apk
+          if-no-files-found: error
+      - name: Show signed APK download
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: printf '[Download the signed APK archive](%s)\n' "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+
   test-apk:
     if: inputs.method == 'github-test-apk'
     runs-on: ubuntu-latest
@@ -39,7 +78,7 @@ jobs:
       - name: Check publication option
         if: inputs.publish_apk
         run: |
-          echo "::error::Select the eas method to publish a signed APK."
+          echo "::error::Select eas-local or eas to publish a signed APK."
           exit 1
       - uses: actions/checkout@v5
         with:
@@ -70,21 +109,29 @@ jobs:
         run: printf '[Download the test APK archive](%s)\n' "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
-    if: inputs.method == 'eas' && inputs.publish_apk
-    needs: eas
+    if: >-
+      ${{ !cancelled() && inputs.publish_apk &&
+      (needs.eas.result == 'success' || needs.eas-local.result == 'success') }}
+    needs: [eas, eas-local]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/download-artifact@v5
+        if: needs.eas-local.result == 'success'
+        with:
+          name: camera-scanner-android-signed-apk
+          path: ${{ runner.temp }}
       - name: Update public APK download
         env:
           GH_TOKEN: ${{ github.token }}
           APK_URL: ${{ needs.eas.outputs.artifact_url }}
         run: |
-          test -n "$APK_URL"
           tag=android-apk
           asset="$RUNNER_TEMP/camera-scanner.apk"
-          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --output "$asset" "$APK_URL"
+          if [[ -n "$APK_URL" ]]; then
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --output "$asset" "$APK_URL"
+          fi
           unzip -tq "$asset"
           unzip -Z1 "$asset" | grep -Fx 'AndroidManifest.xml'
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
