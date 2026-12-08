@@ -52,5 +52,6 @@ APK thử nghiệm và APK EAS có thể dùng hai khóa ký khác nhau. Khi chu
 1. Trên mỗi máy, quét ba trang có số đánh dấu. Chụp lệch một trang, chỉnh lại viền ngay trong màn hình quét rồi xác nhận.
 2. Kiểm tra số lượng, thứ tự và khả năng đọc ảnh ở màn hình xem lại. Bấm quét lại rồi hủy và kiểm tra bản trước còn hiển thị. Mở trình quét một lần nữa ngay sau khi hủy để kiểm tra ứng dụng có thể bắt đầu phiên mới.
 3. Thử với chế độ máy bay sau lần quét đầu. Trên Android, lần đầu có thể cần mạng để Google Play Services tải thành phần quét. Ghi lại đời máy, phiên bản hệ điều hành và kết quả từng lượt.
+4. Trên Android, thử **Chụp bằng camera** hoặc để ứng dụng chuyển sang cách này khi ML Kit không khởi động. Cấp quyền Camera, chụp một trang rồi bấm **Chụp thêm trang**. Thử hủy và từ chối quyền để xác nhận bản xem trước vẫn còn. Nếu Android không hỏi lại, bấm **Mở Cài đặt** để cấp quyền. Chế độ chụp này lấy ảnh từng trang và giữ nguyên vùng ảnh đã chụp.
 
 `npm run typecheck` và `npm run lint` kiểm tra mã TypeScript. Chỉnh thứ tự thủ công, lưu bản nháp lâu dài và xuất PDF thuộc các giai đoạn tiếp theo.
