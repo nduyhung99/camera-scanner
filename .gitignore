@@ -14,3 +14,6 @@ dist/
 *.apk
 credentials.json
 .DS_Store
+
+/modules/*/android/build/
+/modules/*/android/.cxx/
