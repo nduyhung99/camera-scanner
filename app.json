@@ -21,6 +21,12 @@
           "cameraPermission": "Cho phép Camera Scanner sử dụng camera để quét tài liệu."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "3837a4f7-8b99-4f08-bd83-b668a3ca7245"
+      }
+    },
+    "owner": "nduyhung99"
   }
 }
