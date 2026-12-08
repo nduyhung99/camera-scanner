@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import AboutScreen from './AboutScreen';
+import AboutScreen, { aboutBackground } from './AboutScreen';
 import { captureDocument } from './capture';
 import { scanDocument } from './scanner';
 
@@ -108,7 +108,10 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" />
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView
+        edges={showInfo ? ['top', 'left', 'right'] : undefined}
+        style={[styles.screen, showInfo && styles.aboutSafeArea]}
+      >
         {showInfo ? (
           <AboutScreen onBack={() => setShowInfo(false)} />
         ) : (
@@ -240,6 +243,7 @@ function ScanPage({ uri, page }: { uri: string; page: number }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4F6F2' },
+  aboutSafeArea: { backgroundColor: aboutBackground },
   header: { paddingHorizontal: 24, paddingVertical: 20, gap: 5 },
   headerRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   infoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: '#E0EBE2', borderRadius: 10, paddingHorizontal: 12 },
