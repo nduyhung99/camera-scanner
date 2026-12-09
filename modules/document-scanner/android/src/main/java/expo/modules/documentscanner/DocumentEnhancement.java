@@ -17,7 +17,8 @@ final class DocumentEnhancement {
   private static final int[] PAPER_TONES = {0, 13, 38, 80, 144, 208, 244, 255};
 
   enum Filter {
-    ENHANCED("enhanced"), BRIGHT("bright"), PAPER("paper"), GRAYSCALE("grayscale"), MONOCHROME("monochrome");
+    ENHANCED("enhanced"), BOOSTED("boosted"), BRIGHT("bright"), PAPER("paper"),
+    GRAYSCALE("grayscale"), MONOCHROME("monochrome");
 
     final String id;
 
@@ -47,7 +48,7 @@ final class DocumentEnhancement {
       double exposure = 0;
       if (filter == Filter.ENHANCED) {
         exposure = balanceLighting(luminance, channels, local);
-      } else if (filter == Filter.PAPER || filter == Filter.MONOCHROME) {
+      } else if (filter == Filter.BOOSTED || filter == Filter.PAPER || filter == Filter.MONOCHROME) {
         reduceShadows(luminance, local);
       } else {
         // Limited local contrast preserves gradients in glossy cards and portraits.
@@ -65,17 +66,19 @@ final class DocumentEnhancement {
       int[] tones = switch (filter) {
         case ENHANCED -> BALANCED_TONES;
         case BRIGHT -> BRIGHT_TONES;
-        case PAPER, MONOCHROME -> PAPER_TONES;
+        case BOOSTED, PAPER, MONOCHROME -> PAPER_TONES;
         default -> DETAIL_TONES;
       };
       toneCurve.create(1, 256, CvType.CV_8UC1);
       toneCurve.put(0, 0, interpolateTones(tones, exposure));
       Core.LUT(local, toneCurve, luminance);
+      if (filter == Filter.BOOSTED) measureDarkStrokes(luminance, local);
 
       double radius = Math.max(0.65, Math.min(1.2, Math.max(rgb.width(), rgb.height()) / 1700.0));
       double sharpness = filter == Filter.BRIGHT ? 0.28 : 0.65;
       Imgproc.GaussianBlur(luminance, softened, new Size(0, 0), radius);
       Core.addWeighted(luminance, 1 + sharpness, softened, -sharpness, 0, luminance);
+      if (filter == Filter.BOOSTED) Core.subtract(luminance, local, luminance);
 
       switch (filter) {
         case MONOCHROME -> {
@@ -95,6 +98,21 @@ final class DocumentEnhancement {
       local.release();
       toneCurve.release();
       softened.release();
+    }
+  }
+
+  private static void measureDarkStrokes(Mat luminance, Mat strength) {
+    int longEdge = Math.max(luminance.cols(), luminance.rows());
+    int size = Math.max(3, Math.min(13, longEdge / 190)) | 1;
+    Mat kernel = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, new Size(size, size));
+    try {
+      // Measure narrow, dark marks against their local background. Leave faint grid lines alone.
+      Imgproc.morphologyEx(luminance, strength, Imgproc.MORPH_BLACKHAT, kernel);
+      Core.subtract(strength, Scalar.all(16), strength);
+      strength.convertTo(strength, CvType.CV_8U, 0.62);
+      Core.min(strength, Scalar.all(24), strength);
+    } finally {
+      kernel.release();
     }
   }
 

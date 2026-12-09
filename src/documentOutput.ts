@@ -1,6 +1,6 @@
 import { requireNativeModule } from 'expo';
 
-export type DocumentFilter = 'original' | 'enhanced' | 'bright' | 'paper' | 'grayscale' | 'monochrome';
+export type DocumentFilter = 'original' | 'enhanced' | 'boosted' | 'bright' | 'paper' | 'grayscale' | 'monochrome';
 type FilteredDocument = Exclude<DocumentFilter, 'original'>;
 export type FilterPreviews = Partial<Record<DocumentFilter, string>>;
 

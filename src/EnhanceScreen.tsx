@@ -12,6 +12,7 @@ import { colors } from './theme';
 const filterLabels: Record<DocumentFilter, string> = {
   original: 'Gốc',
   enhanced: 'Tăng độ rõ',
+  boosted: 'Tăng cường',
   bright: 'Làm sáng',
   paper: 'Khử bóng',
   grayscale: 'Thang xám',
