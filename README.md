@@ -56,4 +56,6 @@ APK thử nghiệm và APK EAS có thể dùng hai khóa ký khác nhau. Khi chu
 4. Trên Android, mở **Chụp bằng camera** hoặc để ứng dụng chuyển sang màn camera tích hợp khi ML Kit không khởi động. Đưa giấy vào khung hình, quan sát viền trực tiếp, rồi thử **Chỉnh khung** để kéo góc và **Tự động** để nhận diện lại. Chỉnh khung một lần nữa, chụp và kiểm tra các góc đã đặt xuất hiện trong màn **Cắt tài liệu**. Nếu thẻ nằm trong bao màu, thử chuyển giữa **Thẻ bên trong** và **Khung ngoài** khi ứng dụng nhận diện được cả hai mép. Bấm **Dùng trang này** để mở màn chỉnh ảnh. Vuốt dải ảnh thu nhỏ để so sánh **Gốc**, **Tăng độ rõ**, **Làm sáng**, **Khử bóng**, **Thang xám** và **Trắng đen**. Chọn bộ lọc rồi xác nhận để thêm ảnh đã xử lý vào bản quét. Thử thêm trang và hủy để xác nhận bản xem trước vẫn còn.
 5. Trên Android, chọn **Xuất PDF** ở màn hình xem lại. Đặt tên tài liệu và chọn **Lưu vào thiết bị** hoặc **Chia sẻ PDF**. Mở tệp để kiểm tra thứ tự và hướng của các trang.
 
+Trên Android, chế độ **Tăng độ rõ** giảm bóng cục bộ và tự bù sáng nếu nền tài liệu còn tối. Hãy thử trên một trang đủ sáng và một trang có bóng để so sánh với **Gốc**.
+
 `npm run typecheck` và `npm run lint` kiểm tra mã TypeScript. Chỉnh thứ tự thủ công, lưu bản nháp trong ứng dụng và OCR thuộc các giai đoạn tiếp theo.
