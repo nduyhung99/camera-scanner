@@ -138,6 +138,7 @@ export default function App() {
       >
         {pendingEnhancement ? (
           <EnhanceScreen
+            key={pendingEnhancement.uri}
             uri={pendingEnhancement.uri}
             onCancel={() => {
               setPendingEnhancement(null);

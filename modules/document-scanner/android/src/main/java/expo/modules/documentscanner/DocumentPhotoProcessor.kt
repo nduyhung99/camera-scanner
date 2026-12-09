@@ -21,6 +21,7 @@ import kotlin.math.roundToInt
 private const val MAX_PAGE_EDGE = 2600
 private const val MAX_DECODE_EDGE = 3000
 private const val MAX_DETECTION_DECODE_EDGE = 1440
+private const val MAX_FILTER_PREVIEW_EDGE = 440
 private const val MIN_CROSS_PRODUCT = 0.002
 internal val openCvReady by lazy { OpenCVLoader.initLocal() }
 
@@ -133,20 +134,60 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
   }
 
   fun enhance(uri: String, mode: String): String {
-    require(mode == "enhanced" || mode == "monochrome") { "Unsupported document filter" }
+    val filter = DocumentEnhancement.Filter.fromId(mode)
     check(openCvReady) { "Image filters are unavailable" }
     val file = cachedPhoto(uri)
-    val source = decodePhoto(file, photoBounds(file))
+    val rgb = readRgb(decodePhoto(file, photoBounds(file)))
+    try {
+      return saveFiltered(rgb, filter)
+    } finally {
+      rgb.release()
+    }
+  }
+
+  fun filterPreviews(uri: String): Map<String, String> {
+    check(openCvReady) { "Image filters are unavailable" }
+    val file = cachedPhoto(uri)
+    val source = decodePhoto(file, photoBounds(file), MAX_FILTER_PREVIEW_EDGE)
+    val original = try {
+      saveJpeg(source)
+    } catch (error: Exception) {
+      source.recycle()
+      throw error
+    }
+    val rgb = readRgb(source)
+    try {
+      return buildMap {
+        put("original", original)
+        for (filter in DocumentEnhancement.Filter.values()) {
+          put(filter.id, saveFiltered(rgb, filter))
+        }
+      }
+    } finally {
+      rgb.release()
+    }
+  }
+
+  private fun readRgb(source: Bitmap): Mat {
     val rgba = Mat()
     val rgb = Mat()
-    val filtered = Mat()
     try {
       Utils.bitmapToMat(source, rgba)
-      source.recycle()
       Imgproc.cvtColor(rgba, rgb, Imgproc.COLOR_RGBA2RGB)
-      rgba.release()
-      DocumentEnhancement.apply(rgb, filtered, mode == "monochrome")
+      return rgb
+    } catch (error: Exception) {
       rgb.release()
+      throw error
+    } finally {
+      rgba.release()
+      source.recycle()
+    }
+  }
+
+  private fun saveFiltered(rgb: Mat, filter: DocumentEnhancement.Filter): String {
+    val filtered = Mat()
+    try {
+      DocumentEnhancement.apply(rgb, filtered, filter)
       val page = Bitmap.createBitmap(filtered.cols(), filtered.rows(), Bitmap.Config.ARGB_8888)
       try {
         Utils.matToBitmap(filtered, page)
@@ -156,9 +197,6 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
       }
     } finally {
       filtered.release()
-      rgb.release()
-      rgba.release()
-      if (!source.isRecycled) source.recycle()
     }
   }
 

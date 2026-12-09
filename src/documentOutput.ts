@@ -1,9 +1,12 @@
 import { requireNativeModule } from 'expo';
 
-export type DocumentFilter = 'original' | 'enhanced' | 'monochrome';
+export type DocumentFilter = 'original' | 'enhanced' | 'bright' | 'paper' | 'grayscale' | 'monochrome';
+type FilteredDocument = Exclude<DocumentFilter, 'original'>;
+export type FilterPreviews = Partial<Record<DocumentFilter, string>>;
 
 type NativeDocumentOutput = {
-  enhanceDocumentPhoto(uri: string, mode: Exclude<DocumentFilter, 'original'>): Promise<string>;
+  enhanceDocumentPhoto(uri: string, mode: FilteredDocument): Promise<string>;
+  documentFilterPreviews(uri: string): Promise<FilterPreviews>;
   createDocumentPdf(images: string[], name: string): Promise<string>;
   saveDocumentPdf(uri: string, name: string): Promise<boolean>;
 };
@@ -12,8 +15,12 @@ function documentOutput() {
   return requireNativeModule<NativeDocumentOutput>('CameraDocumentScanner');
 }
 
-export async function enhanceDocumentPhoto(uri: string, mode: Exclude<DocumentFilter, 'original'>) {
+export async function enhanceDocumentPhoto(uri: string, mode: FilteredDocument) {
   return documentOutput().enhanceDocumentPhoto(uri, mode);
+}
+
+export async function documentFilterPreviews(uri: string) {
+  return documentOutput().documentFilterPreviews(uri);
 }
 
 export function createDocumentPdf(images: string[], name: string) {

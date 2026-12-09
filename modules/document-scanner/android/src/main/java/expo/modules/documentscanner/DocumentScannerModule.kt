@@ -43,6 +43,10 @@ class DocumentScannerModule : Module() {
       photoProcessor().enhance(uri, mode)
     }
 
+    AsyncFunction("documentFilterPreviews") { uri: String ->
+      photoProcessor().filterPreviews(uri)
+    }
+
     AsyncFunction("createDocumentPdf") { images: List<String>, name: String ->
       pdfProcessor().create(images, name)
     }
