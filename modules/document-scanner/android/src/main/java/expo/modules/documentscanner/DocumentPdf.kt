@@ -18,7 +18,7 @@ import java.util.UUID
 internal class DocumentPdf(cacheDirectory: File, private val context: Context) {
   private val cache = cacheDirectory.canonicalFile
   private val resolver = context.contentResolver
-  private val pages = ScannedPageFiles(cache, resolver)
+  private val pages = ScannedPageFiles(cache, resolver, File(context.filesDir, "scanned-documents"))
 
   fun create(images: List<String>, fileName: String): String {
     require(images.isNotEmpty()) { "Select at least one page" }

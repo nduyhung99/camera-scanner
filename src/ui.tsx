@@ -59,12 +59,15 @@ export function ScreenHeader({ title, subtitle, onBack, icon }: {
 
 const tabs = [
   { value: 'scan', label: 'Quét', icon: 'scan-outline' },
+  { value: 'library', label: 'Tài liệu', icon: 'folder-open-outline' },
   { value: 'info', label: 'Thông tin', icon: 'information-circle-outline' },
 ] as const;
 
+export type AppTab = (typeof tabs)[number]['value'];
+
 export function AppTabs({ active, onChange, disabled = false }: {
-  active: 'scan' | 'info';
-  onChange: (tab: 'scan' | 'info') => void;
+  active: AppTab;
+  onChange: (tab: AppTab) => void;
   disabled?: boolean;
 }) {
   return (

@@ -1,8 +1,8 @@
 # Camera Scanner
 
-Prototype React Native và TypeScript cho Android và iOS. Nút **Quét tài liệu** mở ML Kit Document Scanner trên Android hoặc VisionKit trên iOS. Sau khi xác nhận, ứng dụng hiển thị ảnh JPEG từng trang theo thứ tự SDK trả về. Hủy hoặc gặp lỗi khi quét sẽ giữ bản xem trước hiện tại. Ảnh được xem trực tiếp từ URI do SDK trả về và màn hình xem trước dùng dữ liệu của phiên đang mở.
+Prototype React Native và TypeScript cho Android và iOS. Nút **Quét tài liệu** mở ML Kit Document Scanner trên Android hoặc VisionKit trên iOS. Sau khi xác nhận, ứng dụng hiển thị ảnh JPEG từng trang theo thứ tự SDK trả về. Hủy hoặc gặp lỗi khi quét sẽ giữ bản xem trước hiện tại. Ảnh được xem trực tiếp từ URI do SDK trả về và màn hình xem trước dùng dữ liệu của phiên đang mở. Chọn **Lưu tài liệu** để giữ bản quét trong thư viện ngoại tuyến.
 
-[Thiết kế giao diện và biểu tượng](docs/design.md)
+[Thiết kế giao diện và biểu tượng](docs/design.md) · [Kế hoạch và kiểm tra thư viện tài liệu](docs/phase-2.md)
 
 ## Chạy trên máy thật để phát triển
 
@@ -56,8 +56,8 @@ APK thử nghiệm và APK EAS có thể dùng hai khóa ký khác nhau. Khi chu
 2. Kiểm tra số lượng, thứ tự và khả năng đọc ảnh ở màn hình xem lại. Bấm quét lại rồi hủy và kiểm tra bản trước còn hiển thị. Mở trình quét một lần nữa ngay sau khi hủy để kiểm tra ứng dụng có thể bắt đầu phiên mới.
 3. Thử với chế độ máy bay sau lần quét đầu. Trên Android, lần đầu có thể cần mạng để Google Play Services tải thành phần quét. Ghi lại đời máy, phiên bản hệ điều hành và kết quả từng lượt.
 4. Trên Android, mở **Chụp bằng camera** hoặc để ứng dụng chuyển sang màn camera tích hợp khi ML Kit không khởi động. Đưa giấy vào khung hình, quan sát viền trực tiếp, rồi thử **Chỉnh khung** để kéo góc và **Tự động** để nhận diện lại. Chỉnh khung một lần nữa, chụp và kiểm tra các góc đã đặt xuất hiện trong màn **Cắt tài liệu**. Nếu thẻ nằm trong bao màu, thử chuyển giữa **Thẻ bên trong** và **Khung ngoài** khi ứng dụng nhận diện được cả hai mép. Bấm **Dùng trang này** để mở màn chỉnh ảnh. Vuốt dải ảnh thu nhỏ để so sánh **Gốc**, **Tăng độ rõ**, **Tăng cường**, **Làm sáng**, **Khử bóng**, **Thang xám** và **Trắng đen**. Chọn bộ lọc rồi xác nhận để thêm ảnh đã xử lý vào bản quét. Thử thêm trang và hủy để xác nhận bản xem trước vẫn còn.
-5. Ở màn hình xem lại, chọn **Xuất → Ảnh JPG** để lưu ảnh vào thư viện hoặc chia sẻ trang đang chọn. Với nhiều trang, thử **Lưu tất cả ảnh**. Trên Android, chọn **Xuất → PDF** và đặt tên tài liệu và chọn **Lưu vào thiết bị** hoặc **Chia sẻ PDF**. Mở tệp để kiểm tra thứ tự và hướng của các trang.
+5. Ở màn hình xem lại, chọn **Xuất → Ảnh JPG** để lưu ảnh vào thư viện hoặc chia sẻ trang đang chọn. Với nhiều trang, thử **Lưu tất cả ảnh**. Trên Android, chọn **Xuất → PDF**, đặt tên tài liệu rồi chọn **Lưu vào thiết bị** hoặc **Chia sẻ PDF**. Mở tệp để kiểm tra thứ tự và hướng của các trang.
 
 Trên Android, chế độ **Tăng độ rõ** giảm bóng cục bộ và tự bù sáng nếu nền tài liệu còn tối. Hãy thử trên một trang đủ sáng và một trang có bóng để so sánh với **Gốc**.
 
-`npm run typecheck` và `npm run lint` kiểm tra mã TypeScript. Chỉnh thứ tự thủ công, lưu bản nháp trong ứng dụng và OCR thuộc các giai đoạn tiếp theo.
+`npm run typecheck` và `npm run lint` kiểm tra mã TypeScript. Bản quét đã lưu có thể đổi thứ tự trang trong tab **Tài liệu**. OCR thuộc giai đoạn tiếp theo.

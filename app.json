@@ -2,7 +2,7 @@
   "expo": {
     "name": "Camera Scanner",
     "slug": "camera-scanner",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "ios": {
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "com.nduyhung99.camerascanner",
-      "versionCode": 19,
+      "versionCode": 20,
       "permissions": ["android.permission.CAMERA"],
       "blockedPermissions": ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"],
       "adaptiveIcon": {
@@ -55,7 +55,8 @@
           "savePhotosPermission": "Cho phép Camera Scanner lưu ảnh tài liệu vào thư viện của bạn.",
           "granularPermissions": []
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "extra": {
       "eas": {

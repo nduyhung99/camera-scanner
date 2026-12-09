@@ -3,7 +3,8 @@
 ## Điều hướng
 
 - **Quét** là màn chính. Khi chưa có trang, người dùng thấy thao tác **Quét tài liệu**. Sau khi quét, màn này hiển thị số trang, từng ảnh và nút **Xuất**. Camera tích hợp Android vẫn có nút **Chụp thêm trang**.
-- **Thông tin** chứa phiên bản, liên kết mã nguồn và bản cài đặt. Hai tab dùng chung thanh điều hướng.
+- **Tài liệu** chứa các bản quét đã lưu. Tìm theo tên hoặc mở tài liệu để quản lý trang và xuất lại.
+- **Thông tin** chứa phiên bản, liên kết mã nguồn và bản cài đặt. Các tab dùng chung thanh điều hướng.
 - Mỗi bước chỉnh ảnh chiếm một màn hình với một việc chính. Luồng camera tích hợp Android đi qua **Cắt tài liệu** → **Làm rõ trang** → **Bản quét**. Vùng ảnh và camera dùng nền tối để thấy mép trang và các điểm kéo.
 - **Xuất tài liệu** mở từ bản quét. **Ảnh JPG** cho phép chọn trang, lưu một hoặc tất cả vào thư viện và chia sẻ trang đã chọn. Trên Android, **PDF** gộp các trang thành một tệp, có thể lưu hoặc chia sẻ.
 

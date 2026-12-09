@@ -23,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -54,7 +55,8 @@ class DocumentScannerModule : Module() {
     AsyncFunction("prepareDocumentJpeg").SuspendBody<String, String> { uri ->
       withContext(Dispatchers.IO) {
         val context = requireNotNull(appContext.reactContext)
-        ScannedPageFiles(appContext.cacheDirectory, context.contentResolver).localJpeg(uri)
+        ScannedPageFiles(appContext.cacheDirectory, context.contentResolver, File(context.filesDir, "scanned-documents"))
+          .localJpeg(uri)
       }
     }
 

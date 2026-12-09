@@ -16,10 +16,11 @@ const formats = [
   { value: 'pdf', label: 'PDF', icon: 'document-text-outline', hint: 'Gộp tất cả trang vào một tệp' },
 ] as const;
 
-export default function ExportScreen({ images, onBack }: { images: string[]; onBack: () => void }) {
+export default function ExportScreen({ images, onBack, documentName }: { images: string[]; onBack: () => void; documentName?: string }) {
   const canExportPdf = Platform.OS === 'android';
   const [format, setFormat] = useState<Format>('jpg');
   const [name, setName] = useState(() => {
+    if (documentName && pdfFileName(documentName)) return documentName;
     const now = new Date();
     const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
     const time = [now.getHours(), now.getMinutes()].map((part) => String(part).padStart(2, '0')).join('-');
