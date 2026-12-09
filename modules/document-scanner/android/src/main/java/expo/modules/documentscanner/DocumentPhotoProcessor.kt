@@ -70,11 +70,14 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
 
   private fun preparedPhoto(uri: String, width: Int, height: Int): Map<String, Any> {
     val result = mutableMapOf<String, Any>("uri" to uri, "width" to width, "height" to height)
-    suggestCorners(cachedPhoto(uri))?.let { result["suggestedCorners"] = it }
+    suggestCorners(cachedPhoto(uri))?.let { crop ->
+      result["suggestedCorners"] = crop.outer().toList()
+      crop.inner()?.let { result["innerCorners"] = it.toList() }
+    }
     return result
   }
 
-  private fun suggestCorners(file: File): List<Double>? = try {
+  private fun suggestCorners(file: File): DocumentCornerDetector.Crop? = try {
     if (!openCvReady) {
       null
     } else {
@@ -84,7 +87,7 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
       try {
         Utils.bitmapToMat(bitmap, rgba)
         Imgproc.cvtColor(rgba, rgb, Imgproc.COLOR_RGBA2RGB)
-        DocumentCornerDetector.detect(rgb)?.toList()
+        DocumentCornerDetector.detectCrop(rgb)
       } finally {
         rgba.release()
         rgb.release()

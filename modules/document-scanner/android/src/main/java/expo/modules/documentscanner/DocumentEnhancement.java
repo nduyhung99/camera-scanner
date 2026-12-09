@@ -10,6 +10,7 @@ import org.opencv.imgproc.Imgproc;
 
 final class DocumentEnhancement {
   private static final int[] TONE_INPUT = {0, 24, 56, 96, 144, 190, 225, 255};
+  private static final int[] DOCUMENT_TONES = {0, 14, 39, 91, 178, 224, 245, 255};
   private static final int[] DETAIL_TONES = {0, 14, 39, 86, 147, 203, 236, 255};
   private static final int[] BRIGHT_TONES = {0, 27, 65, 110, 163, 208, 239, 255};
   private static final int[] PAPER_TONES = {0, 13, 38, 80, 144, 208, 244, 255};
@@ -58,6 +59,7 @@ final class DocumentEnhancement {
       }
 
       int[] tones = switch (filter) {
+        case ENHANCED -> DOCUMENT_TONES;
         case BRIGHT -> BRIGHT_TONES;
         case PAPER, MONOCHROME -> PAPER_TONES;
         default -> DETAIL_TONES;

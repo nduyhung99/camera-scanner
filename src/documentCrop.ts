@@ -7,6 +7,7 @@ export type DocumentPhoto = {
   width: number;
   height: number;
   suggestedCorners?: number[];
+  innerCorners?: number[];
   manualCorners?: number[];
 };
 

@@ -21,6 +21,19 @@ final class DocumentCornerDetector {
 
   /** Input is an upright RGB image. Returns clockwise, normalized corners starting at top left. */
   static double[] detect(Mat rgb) {
+    Crop crop = detect(rgb, false);
+    return crop == null ? null : crop.outer();
+  }
+
+  record Crop(double[] outer, double[] inner) {}
+
+  static Crop detectCrop(Mat rgb) {
+    return detect(rgb, true);
+  }
+
+  private record Candidate(Point[] points, double score) {}
+
+  private static Crop detect(Mat rgb, boolean lookForInsert) {
     double scale = Math.min(1.0, (double) MAX_EDGE / Math.max(rgb.cols(), rgb.rows()));
     Mat image = new Mat();
     Mat gray = new Mat();
@@ -69,6 +82,7 @@ final class DocumentCornerDetector {
 
       double bestScore = 0;
       Point[] best = null;
+      List<Candidate> supported = lookForInsert ? new ArrayList<>() : null;
       List<MatOfPoint> candidates = new ArrayList<>(contours);
       candidates.addAll(regionContours);
       for (MatOfPoint contour : candidates) {
@@ -84,6 +98,7 @@ final class DocumentCornerDetector {
             Point[] points = refineCorners(approximation.toArray(), boundary, Math.min(width, height));
             if (points == null) continue;
             double score = score(points, edgeMap, width, height);
+            if (supported != null && score > 0) supported.add(new Candidate(points, score));
             if (score > bestScore) {
               bestScore = score;
               best = points;
@@ -94,7 +109,10 @@ final class DocumentCornerDetector {
           approximation.release();
         }
       }
-      return best == null ? null : normalizedCorners(best, width, height);
+      if (best == null) return null;
+      Point[] inner = supported == null ? null : findInsert(best, supported, gray, saturation);
+      return new Crop(normalizedCorners(best, width, height),
+          inner == null ? null : normalizedCorners(inner, width, height));
     } finally {
       for (MatOfPoint contour : contours) contour.release();
       for (MatOfPoint contour : regionContours) contour.release();
@@ -102,6 +120,96 @@ final class DocumentCornerDetector {
         mat.release();
       }
     }
+  }
+
+  private static Point[] findInsert(Point[] outer, List<Candidate> candidates, Mat gray, Mat saturation) {
+    int width = gray.cols();
+    int height = gray.rows();
+    byte[] brightness = new byte[width * height];
+    byte[] color = new byte[width * height];
+    gray.get(0, 0, brightness);
+    saturation.get(0, 0, color);
+
+    double outerArea = Math.abs(signedArea(outer));
+    double shortSide = Double.POSITIVE_INFINITY;
+    for (int side = 0; side < 4; side++) {
+      Point a = outer[side];
+      Point b = outer[(side + 1) % 4];
+      shortSide = Math.min(shortSide, Math.hypot(b.x - a.x, b.y - a.y));
+    }
+    double margin = Math.max(2, shortSide * 0.018);
+    Point outerCenter = center(outer);
+    Candidate best = null;
+    for (Candidate candidate : candidates) {
+      Point[] points = candidate.points();
+      double coverage = Math.abs(signedArea(points)) / outerArea;
+      Point center = center(points);
+      if (coverage < 0.47 || coverage > 0.86 ||
+          Math.hypot(center.x - outerCenter.x, center.y - outerCenter.y) > shortSide * 0.20 ||
+          !isInset(points, outer, margin)) continue;
+      if (best != null && candidate.score() <= best.score()) continue;
+      if (hasColoredSurround(points, center, margin, brightness, color, width, height)) best = candidate;
+    }
+    return best == null ? null : best.points();
+  }
+
+  private static boolean isInset(Point[] points, Point[] outer, double margin) {
+    double direction = Math.signum(signedArea(outer));
+    for (int side = 0; side < 4; side++) {
+      Point a = outer[side];
+      Point b = outer[(side + 1) % 4];
+      double dx = b.x - a.x;
+      double dy = b.y - a.y;
+      double length = Math.hypot(dx, dy);
+      for (Point p : points) {
+        if (direction * (dx * (p.y - a.y) - dy * (p.x - a.x)) < margin * length) return false;
+      }
+    }
+    return true;
+  }
+
+  private static boolean hasColoredSurround(Point[] points, Point center, double inset, byte[] brightness,
+      byte[] color, int width, int height) {
+    // A large pale insert should border the saturated holder along most of its sides.
+    int strongSides = 0;
+    for (int side = 0; side < 4; side++) {
+      Point a = points[side];
+      Point b = points[(side + 1) % 4];
+      double dx = b.x - a.x;
+      double dy = b.y - a.y;
+      double length = Math.hypot(dx, dy);
+      double direction = Math.signum(dx * (center.y - a.y) - dy * (center.x - a.x));
+      double stepX = -direction * dy / length * inset;
+      double stepY = direction * dx / length * inset;
+      int hits = 0;
+      for (int i = 0; i < 12; i++) {
+        double position = (i + 2.5) / 16.0;
+        double x = a.x + dx * position;
+        double y = a.y + dy * position;
+        int inside = pixelIndex(x + stepX, y + stepY, width, height);
+        int outside = pixelIndex(x - stepX, y - stepY, width, height);
+        if ((brightness[inside] & 255) >= 136 && (color[inside] & 255) <= 116 &&
+            (color[outside] & 255) >= 85 && (color[outside] & 255) - (color[inside] & 255) >= 45) hits++;
+      }
+      if (hits >= 7) strongSides++;
+    }
+    return strongSides >= 3;
+  }
+
+  private static int pixelIndex(double x, double y, int width, int height) {
+    int column = Math.max(0, Math.min(width - 1, (int) Math.round(x)));
+    int row = Math.max(0, Math.min(height - 1, (int) Math.round(y)));
+    return row * width + column;
+  }
+
+  private static Point center(Point[] points) {
+    double x = 0;
+    double y = 0;
+    for (Point point : points) {
+      x += point.x;
+      y += point.y;
+    }
+    return new Point(x / 4, y / 4);
   }
 
   private static Point[] refineCorners(Point[] corners, Point[] boundary, int imageShortEdge) {

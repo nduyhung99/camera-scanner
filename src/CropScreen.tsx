@@ -40,8 +40,10 @@ export default function CropScreen({
 }) {
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [suggestion] = useState(() => detectedCorners(photo.suggestedCorners));
+  const [inner] = useState(() => detectedCorners(photo.innerCorners));
   const [manualFrame] = useState(() => detectedCorners(photo.manualCorners));
-  const [corners, setCorners] = useState(() => manualFrame ?? suggestion ?? initialCorners());
+  const [defaultCorners] = useState(() => manualFrame ?? inner ?? suggestion ?? initialCorners());
+  const [corners, setCorners] = useState(defaultCorners);
   const [processing, setProcessing] = useState(false);
   const [imageReady, setImageReady] = useState(false);
   const [error, setError] = useState<string>();
@@ -91,9 +93,11 @@ export default function CropScreen({
         <Text style={styles.instructions}>
           {manualFrame
             ? 'Đang dùng khung bạn chỉnh lúc chụp. Bạn có thể chỉnh lại trước khi lưu.'
-            : suggestion
-              ? 'Đã đề xuất viền tài liệu. Kiểm tra và chỉnh bốn góc nếu cần.'
-              : 'Kéo bốn góc sát vùng tài liệu bạn muốn giữ.'}
+            : inner
+              ? 'Đã đề xuất mép thẻ bên trong. Bạn có thể chọn giữ cả khung ngoài.'
+              : suggestion
+                ? 'Đã đề xuất viền tài liệu. Kiểm tra và chỉnh bốn góc nếu cần.'
+                : 'Kéo bốn góc sát vùng tài liệu bạn muốn giữ.'}
         </Text>
       </View>
 
@@ -155,6 +159,22 @@ export default function CropScreen({
 
       <View style={styles.footer}>
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+        {inner && suggestion ? (
+          <View style={styles.secondaryActions}>
+            {[{ label: 'Thẻ bên trong', frame: inner }, { label: 'Khung ngoài', frame: suggestion }].map(({ label, frame }) => (
+              <Pressable
+                key={label}
+                accessibilityRole="button"
+                accessibilityState={{ selected: corners === frame }}
+                disabled={processing || !imageReady}
+                onPress={() => setCorners(frame)}
+                style={[styles.secondaryButton, corners === frame && styles.selectedFrame]}
+              >
+                <Text style={styles.secondaryLabel}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
         <View style={styles.secondaryActions}>
           <Pressable accessibilityRole="button" disabled={processing} onPress={onCancel} style={styles.secondaryButton}>
             <Text style={styles.secondaryLabel}>Hủy</Text>
@@ -162,7 +182,7 @@ export default function CropScreen({
           <Pressable
             accessibilityRole="button"
             disabled={processing || !imageReady}
-            onPress={() => setCorners(manualFrame ?? suggestion ?? initialCorners())}
+            onPress={() => setCorners(defaultCorners)}
             style={styles.secondaryButton}
           >
             <Text style={styles.secondaryLabel}>Đặt lại góc</Text>
@@ -243,6 +263,7 @@ const styles = StyleSheet.create({
   secondaryActions: { flexDirection: 'row', gap: 8 },
   secondaryButton: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 10, backgroundColor: colors.accentSoft },
   secondaryLabel: { color: colors.accent, fontSize: 15, fontWeight: '700', padding: 8 },
+  selectedFrame: { borderWidth: 1, borderColor: colors.accent },
   confirm: { minHeight: 50, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, borderRadius: 12, backgroundColor: colors.accent },
   confirmLabel: { color: colors.onAccent, fontSize: 16, fontWeight: '700', padding: 8 },
   dimmed: { opacity: 0.65 },
