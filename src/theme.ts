@@ -12,3 +12,7 @@ export const colors = {
   cameraBackground: '#111726',
   cameraOutline: '#8AA8FF',
 } as const;
+
+export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
+export const radius = { sm: 8, md: 12, lg: 16, xl: 24 } as const;
+export const type = { title: 26, heading: 20, body: 15, caption: 13 } as const;

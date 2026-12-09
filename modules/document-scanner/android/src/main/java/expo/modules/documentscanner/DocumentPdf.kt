@@ -13,12 +13,12 @@ import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.util.Matrix
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
 import java.util.UUID
 
 internal class DocumentPdf(cacheDirectory: File, private val context: Context) {
   private val cache = cacheDirectory.canonicalFile
   private val resolver = context.contentResolver
+  private val pages = ScannedPageFiles(cache, resolver)
 
   fun create(images: List<String>, fileName: String): String {
     require(images.isNotEmpty()) { "Select at least one page" }
@@ -43,7 +43,7 @@ internal class DocumentPdf(cacheDirectory: File, private val context: Context) {
   }
 
   fun save(source: String, destination: Uri) {
-    val file = cachedFile(Uri.parse(source))
+    val file = pages.cachedFile(Uri.parse(source))
     require(file.parentFile?.name?.startsWith("scan-pdf-") == true && file.extension == "pdf") {
       "Expected an exported PDF"
     }
@@ -54,8 +54,8 @@ internal class DocumentPdf(cacheDirectory: File, private val context: Context) {
   }
 
   private fun addPage(document: PDDocument, uri: Uri) {
-    val image = openImage(uri).use { JPEGFactory.createFromStream(document, it) }
-    val orientation = openImage(uri).use {
+    val image = pages.open(uri).use { JPEGFactory.createFromStream(document, it) }
+    val orientation = pages.open(uri).use {
       try {
         ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
       } catch (_: IOException) {
@@ -80,19 +80,6 @@ internal class DocumentPdf(cacheDirectory: File, private val context: Context) {
     PDPageContentStream(document, page).use { content ->
       content.drawImage(image, orientedPlacement(orientation, width, height, left, bottom))
     }
-  }
-
-  private fun openImage(uri: Uri): InputStream = when (uri.scheme) {
-    "file" -> cachedFile(uri).inputStream()
-    "content" -> resolver.openInputStream(uri) ?: throw IOException("Cannot open scanned page")
-    else -> throw IOException("Unsupported scanned page")
-  }
-
-  private fun cachedFile(uri: Uri): File {
-    require(uri.scheme == "file" && uri.authority.isNullOrEmpty()) { "Expected a local file" }
-    val file = File(requireNotNull(uri.path)).canonicalFile
-    require(file.path.startsWith(cache.path + File.separator)) { "Expected an app cache file" }
-    return file
   }
 }
 

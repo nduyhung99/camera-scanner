@@ -51,6 +51,13 @@ class DocumentScannerModule : Module() {
       pdfProcessor().create(images, name)
     }
 
+    AsyncFunction("prepareDocumentJpeg").SuspendBody<String, String> { uri ->
+      withContext(Dispatchers.IO) {
+        val context = requireNotNull(appContext.reactContext)
+        ScannedPageFiles(appContext.cacheDirectory, context.contentResolver).localJpeg(uri)
+      }
+    }
+
     AsyncFunction("saveDocumentPdf").SuspendBody<Boolean, String, String> { uri, name ->
       val result = withContext(Dispatchers.Main.immediate) {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {

@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   BackHandler,
   FlatList,
   Image,
   Linking,
   Platform,
-  Pressable,
   StatusBar,
   StyleSheet,
   Text,
@@ -18,10 +16,13 @@ import AboutScreen from './AboutScreen';
 import { captureDocument } from './capture';
 import CropScreen from './CropScreen';
 import EnhanceScreen from './EnhanceScreen';
-import ExportPdfScreen from './ExportPdfScreen';
+import ExportScreen from './ExportScreen';
 import { prepareDocumentPhoto, type DocumentPhoto } from './documentCrop';
 import { scanDocument } from './scanner';
-import { colors } from './theme';
+import { colors, radius, space, type } from './theme';
+import { ActionButton, AppTabs, ScreenHeader, ui } from './ui';
+
+const appIcon = require('../assets/icon.png');
 
 type ScanSession = {
   id: number;
@@ -132,10 +133,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" />
-      <SafeAreaView
-        edges={showInfo ? ['top', 'left', 'right'] : undefined}
-        style={styles.screen}
-      >
+      <SafeAreaView style={styles.screen}>
         {pendingEnhancement ? (
           <EnhanceScreen
             key={pendingEnhancement.uri}
@@ -164,25 +162,15 @@ export default function App() {
             }}
           />
         ) : showExport && session ? (
-          <ExportPdfScreen images={session.images} onBack={() => setShowExport(false)} />
+          <ExportScreen images={session.images} onBack={() => setShowExport(false)} />
         ) : showInfo ? (
-          <AboutScreen onBack={() => setShowInfo(false)} />
+          <>
+            <AboutScreen />
+            <AppTabs active="info" onChange={(tab) => setShowInfo(tab === 'info')} />
+          </>
         ) : (
           <>
-            <View style={styles.header}>
-              <View style={styles.headerRow}>
-                <Text accessibilityRole="header" style={styles.title}>Camera Scanner</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={scanning}
-                  onPress={() => setShowInfo(true)}
-                  style={({ pressed }) => [styles.infoButton, (pressed || scanning) && styles.buttonDimmed]}
-                >
-                  <Text style={styles.infoLabel}>Thông tin</Text>
-                </Pressable>
-              </View>
-              <Text style={styles.subtitle}>Quét nhiều trang trong một phiên</Text>
-            </View>
+            <ScreenHeader title="Camera Scanner" icon="scan-outline" />
 
             {session ? (
               <FlatList
@@ -193,87 +181,49 @@ export default function App() {
                 keyExtractor={(uri, index) => `${index}-${uri}`}
                 ListHeaderComponent={
                   <View style={styles.headerRow}>
-                    <Text accessibilityRole="header" style={styles.sectionTitle}>
-                      Bản quét · {session.images.length} trang
-                    </Text>
-                    {Platform.OS === 'android' && (
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={scanning}
-                        onPress={() => setShowExport(true)}
-                        style={({ pressed }) => [styles.infoButton, (pressed || scanning) && styles.buttonDimmed]}
-                      >
-                        <Text style={styles.infoLabel}>Xuất PDF</Text>
-                      </Pressable>
-                    )}
+                    <View>
+                      <Text accessibilityRole="header" style={ui.heading}>Bản quét</Text>
+                      <Text style={ui.body}>{session.images.length} trang</Text>
+                    </View>
+                    <ActionButton label="Xuất" icon="share-outline" disabled={scanning}
+                      onPress={() => setShowExport(true)} />
                   </View>
                 }
                 renderItem={({ item, index }) => <ScanPage uri={item} page={index + 1} />}
               />
             ) : (
               <View style={styles.empty}>
-                <View style={styles.documentIcon} accessible={false}>
-                  <View style={styles.documentLine} />
-                  <View style={styles.documentLine} />
-                  <View style={[styles.documentLine, styles.shortLine]} />
-                </View>
-                <Text style={styles.sectionTitle}>Chưa có bản quét</Text>
+                <Image source={appIcon} style={styles.documentIcon} accessible={false} />
+                <Text style={ui.heading}>Chưa có bản quét</Text>
                 <Text style={styles.emptyDescription}>
                   Đặt tài liệu trên mặt phẳng và để lộ cả bốn góc.
                 </Text>
               </View>
             )}
 
-            <View style={styles.actions}>
+            <View style={ui.footer}>
               {message ? (
-                <Text accessibilityRole="alert" style={styles.message}>{message}</Text>
+                <Text accessibilityRole="alert" style={ui.body}>{message}</Text>
               ) : null}
-              {showCameraSettings && (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={scanning}
-                  onPress={() => {
-                    void Linking.openSettings().catch(() => {
-                      setMessage('Không thể mở Cài đặt. Hãy bật quyền Camera trong cài đặt ứng dụng.');
-                    });
-                  }}
-                  style={styles.secondaryButton}
-                >
-                  <Text style={styles.infoLabel}>Mở Cài đặt</Text>
-                </Pressable>
-              )}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: scanning, busy: scanning }}
-                disabled={scanning}
+              {showCameraSettings ? (
+                <ActionButton label="Mở Cài đặt" icon="settings-outline" disabled={scanning} onPress={() => {
+                  void Linking.openSettings().catch(() => {
+                    setMessage('Không thể mở Cài đặt. Hãy bật quyền Camera trong cài đặt ứng dụng.');
+                  });
+                }} />
+              ) : null}
+              <ActionButton
+                primary icon="scan-outline" busy={scanning}
+                label={scanning ? 'Đang quét…' : session ? 'Quét tài liệu mới' : 'Quét tài liệu'}
                 onPress={() => void scanPages('scan')}
-                style={({ pressed }) => [
-                  styles.button,
-                  (pressed || scanning) && styles.buttonDimmed,
-                ]}
-              >
-                {scanning ? <ActivityIndicator color={colors.onAccent} /> : null}
-                <Text style={styles.buttonText}>
-                  {scanning ? 'Đang quét…' : session ? 'Quét tài liệu mới' : 'Quét tài liệu'}
-                </Text>
-              </Pressable>
-              {Platform.OS === 'android' && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: scanning }}
-                  disabled={scanning}
-                  onPress={() => void scanPages('camera')}
-                  style={({ pressed }) => [
-                    styles.secondaryButton,
-                    (pressed || scanning) && styles.buttonDimmed,
-                  ]}
-                >
-                  <Text style={styles.infoLabel}>
-                    {session ? 'Chụp thêm trang' : 'Chụp bằng camera'}
-                  </Text>
-                </Pressable>
-              )}
+              />
+              {Platform.OS === 'android' ? (
+                <ActionButton icon="camera-outline" disabled={scanning}
+                  label={session ? 'Chụp thêm trang' : 'Chụp bằng camera'}
+                  onPress={() => void scanPages('camera')} />
+              ) : null}
             </View>
+            <AppTabs active="scan" disabled={scanning} onChange={(tab) => setShowInfo(tab === 'info')} />
           </>
         )}
       </SafeAreaView>
@@ -289,10 +239,10 @@ function ScanPage({ uri, page }: { uri: string; page: number }) {
   const [imageUnavailable, setImageUnavailable] = useState(false);
 
   return (
-    <View style={styles.page}>
+    <View style={ui.card}>
       <Text style={styles.pageLabel}>Trang {page}</Text>
       {imageUnavailable ? (
-        <Text style={styles.message}>Không thể mở ảnh trang này.</Text>
+        <Text style={ui.body}>Không thể mở ảnh trang này.</Text>
       ) : (
         <Image
           accessibilityLabel={`Ảnh đã quét của trang ${page}`}
@@ -308,59 +258,12 @@ function ScanPage({ uri, page }: { uri: string; page: number }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: { paddingHorizontal: 24, paddingVertical: 20, gap: 5 },
-  headerRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  infoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: colors.accentSoft, borderRadius: 10, paddingHorizontal: 12 },
-  infoLabel: { color: colors.accent, fontSize: 14, fontWeight: '700' },
-  secondaryButton: {
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.accentSoft,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-  },
-  title: { flexShrink: 1, fontSize: 30, fontWeight: '800', color: colors.text },
-  subtitle: { fontSize: 15, color: colors.muted },
-  empty: { flex: 1, padding: 24, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  documentIcon: {
-    width: 52,
-    height: 64,
-    borderWidth: 2,
-    borderColor: colors.accent,
-    borderRadius: 10,
-    backgroundColor: colors.accentSoft,
-    paddingHorizontal: 11,
-    justifyContent: 'center',
-    gap: 6,
-  },
-  documentLine: { height: 2, backgroundColor: colors.accent, borderRadius: 1 },
-  shortLine: { width: '60%' },
-  sectionTitle: { color: colors.text, fontSize: 20, fontWeight: '700' },
-  emptyDescription: { color: colors.muted, textAlign: 'center', fontSize: 15, lineHeight: 22 },
+  headerRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: space.sm },
+  empty: { flex: 1, padding: space.xl, alignItems: 'center', justifyContent: 'center', gap: space.md },
+  documentIcon: { width: 92, height: 92, borderRadius: radius.xl },
+  emptyDescription: { color: colors.muted, textAlign: 'center', fontSize: type.body, lineHeight: 22 },
   pages: { flex: 1 },
-  pageList: { gap: 12, paddingHorizontal: 24, paddingBottom: 16 },
-  page: { padding: 12, borderRadius: 14, gap: 8, backgroundColor: colors.surface },
-  pageLabel: { fontSize: 14, fontWeight: '700', color: colors.muted },
-  pageImage: { width: '100%', aspectRatio: 3 / 4, backgroundColor: colors.field },
-  actions: {
-    gap: 12,
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  message: { fontSize: 14, lineHeight: 20, color: colors.muted },
-  button: {
-    minHeight: 52,
-    padding: 12,
-    borderRadius: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    backgroundColor: colors.accent,
-  },
-  buttonDimmed: { opacity: 0.75 },
-  buttonText: { color: colors.onAccent, fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  pageList: { gap: space.md, paddingHorizontal: space.lg, paddingBottom: space.lg },
+  pageLabel: { fontSize: type.caption, fontWeight: '700', color: colors.text },
+  pageImage: { width: '100%', aspectRatio: 3 / 4, backgroundColor: colors.field, borderRadius: radius.sm },
 });

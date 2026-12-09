@@ -91,13 +91,14 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
 
     val header = LinearLayout(this).apply {
       gravity = Gravity.CENTER_VERTICAL
-      setPadding(dp(14), dp(8), dp(14), dp(8))
+      setPadding(dp(16), dp(12), dp(16), dp(12))
     }
     closeButton = button("Hủy") { if (!capturing) finish() }
     header.addView(closeButton)
     header.addView(TextView(this).apply {
       text = "Quét tài liệu"
-      textSize = 21f
+      textSize = 24f
+      setTypeface(typeface, android.graphics.Typeface.BOLD)
       setTextColor(ContextCompat.getColor(context, R.color.document_scanner_on_accent))
       setPadding(dp(12), 0, 0, 0)
     })
@@ -309,6 +310,8 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
   private fun button(label: String, primary: Boolean = false, action: () -> Unit) = Button(this).apply {
     text = label
     isAllCaps = false
+    minHeight = dp(48)
+    textSize = 15f
     val enabledBackground = if (primary) R.color.document_scanner_accent else R.color.document_scanner_camera_button
     backgroundTintList = buttonColors(enabledBackground, R.color.document_scanner_camera_button_disabled)
     setTextColor(buttonColors(R.color.document_scanner_on_accent, R.color.document_scanner_camera_text_disabled))

@@ -1,0 +1,32 @@
+# Thiết kế Camera Scanner
+
+## Điều hướng
+
+- **Quét** là màn chính. Khi chưa có trang, người dùng thấy thao tác **Quét tài liệu**. Sau khi quét, màn này hiển thị số trang, từng ảnh và nút **Xuất**. Camera tích hợp Android vẫn có nút **Chụp thêm trang**.
+- **Thông tin** chứa phiên bản, liên kết mã nguồn và bản cài đặt. Hai tab dùng chung thanh điều hướng.
+- Mỗi bước chỉnh ảnh chiếm một màn hình với một việc chính. Luồng camera tích hợp Android đi qua **Cắt tài liệu** → **Làm rõ trang** → **Bản quét**. Vùng ảnh và camera dùng nền tối để thấy mép trang và các điểm kéo.
+- **Xuất tài liệu** mở từ bản quét. **Ảnh JPG** cho phép chọn trang, lưu một hoặc tất cả vào thư viện và chia sẻ trang đã chọn. Trên Android, **PDF** gộp các trang thành một tệp, có thể lưu hoặc chia sẻ.
+
+## Thành phần dùng chung
+
+| Thành phần | Cách dùng |
+| --- | --- |
+| `ScreenHeader` | Tiêu đề nêu việc đang làm. Chỉ thêm dòng phụ khi cần hướng dẫn, số trang hoặc trạng thái. |
+| `ActionButton` | Nút xanh đậm cho thao tác chính, xanh nhạt cho thao tác phụ. Dùng nhãn tiếng Việt bắt đầu bằng động từ. Có trạng thái đang xử lý và vô hiệu hóa để tránh thao tác trùng. |
+| `AppTabs` | Dùng cho các màn cấp cao. Giữ cả biểu tượng và nhãn, thể hiện tab đang chọn bằng nền xanh nhạt. |
+| `ui.card` | Nhóm thông tin hoặc thao tác có liên quan. Dùng một lớp thẻ ở mỗi cấp nội dung. |
+| `ui.footer` | Giữ nút xác nhận trong tầm tay. Đặt trạng thái lỗi cạnh nội dung hoặc nút liên quan. |
+
+Màu chủ đạo **#235AEF** dành cho thao tác và trạng thái được chọn. Nền ứng dụng **#F3F6FC**, thẻ **#FFFFFF**, chữ chính **#16223C** và khung xem trước **#111726**. Dùng khoảng cách từ `space`, bo góc từ `radius` và cỡ chữ từ `type` trong [theme.ts](../src/theme.ts). Các nút thao tác có vùng chạm tối thiểu 48 dp. Trạng thái được chọn có nhãn, viền hoặc nền rõ ràng và trạng thái trợ năng.
+
+Khi thêm OCR, quản lý tài liệu hoặc định dạng xuất, đặt thao tác cạnh đúng đối tượng. Ví dụ OCR của một trang đi cùng công cụ của trang đó. Giữ các bước chỉnh sửa trong luồng hiện tại và dành tab cho các màn có mục đích riêng.
+
+## Biểu tượng
+
+Icon dùng tờ giấy gấp góc bên trong bốn dấu căn khung. Nền xanh dương liên kết với nút chính trong ứng dụng. Bản đầy đủ dùng cho iOS và icon thông thường. Bản Android adaptive dùng nét trắng và xanh nhạt trên lớp trong suốt để trình khởi chạy áp dụng mặt nạ.
+
+| Tệp | Dùng ở đâu |
+| --- | --- |
+| [icon.svg](../assets/icon.svg) | Tệp nguồn để cập nhật hình và màu. |
+| [icon.png](../assets/icon.png) | Icon 1024×1024 nền đục. |
+| [adaptive-icon.png](../assets/adaptive-icon.png) | Lớp tiền cảnh 1024×1024 có nền trong suốt cho Android. |

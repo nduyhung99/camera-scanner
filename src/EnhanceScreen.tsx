@@ -7,7 +7,8 @@ import {
   type DocumentFilter,
   type FilterPreviews,
 } from './documentOutput';
-import { colors } from './theme';
+import { colors, radius, space } from './theme';
+import { ActionButton, ScreenHeader, ui } from './ui';
 
 const filterLabels: Record<DocumentFilter, string> = {
   original: 'Gốc',
@@ -74,9 +75,7 @@ export default function EnhanceScreen({
 
   return (
     <View style={styles.screen}>
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.title}>Làm rõ trang</Text>
-      </View>
+      <ScreenHeader title="Làm rõ trang" icon="sparkles-outline" />
       <View style={styles.preview}>
         <Image
           source={{ uri: preview ?? uri }}
@@ -86,7 +85,7 @@ export default function EnhanceScreen({
         />
         {processing ? <ActivityIndicator color={colors.cameraOutline} style={styles.spinner} /> : null}
       </View>
-      <View style={styles.footer}>
+      <View style={[ui.footer, styles.footer]}>
         <ScrollView
           horizontal
           style={styles.strip}
@@ -124,18 +123,10 @@ export default function EnhanceScreen({
           <Text accessibilityRole="alert" style={styles.error}>Không áp dụng được bộ lọc. Chạm lại để thử hoặc chọn ảnh gốc.</Text>
         ) : null}
         <View style={styles.actions}>
-          <Pressable accessibilityRole="button" onPress={onCancel} style={styles.cancel}>
-            <Text style={styles.cancelText}>Hủy</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !selected, busy: processing }}
-            disabled={!selected}
-            onPress={() => { if (selected) onConfirm(selected); }}
-            style={[styles.primaryButton, !selected && styles.dimmed]}
-          >
-            <Text style={styles.primaryText}>{processing ? 'Đang xử lý ảnh…' : 'Dùng trang này'}</Text>
-          </Pressable>
+          <ActionButton label="Hủy" onPress={onCancel} />
+          <ActionButton primary icon="checkmark" style={styles.confirm}
+            label={processing ? 'Đang xử lý ảnh…' : 'Dùng trang này'}
+            disabled={!selected} busy={processing} onPress={() => { if (selected) onConfirm(selected); }} />
         </View>
       </View>
     </View>
@@ -144,19 +135,17 @@ export default function EnhanceScreen({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: { paddingHorizontal: 24, paddingVertical: 15 },
-  title: { color: colors.text, fontSize: 27, fontWeight: '800' },
   preview: { flex: 1, backgroundColor: colors.cameraBackground, padding: 12, justifyContent: 'center' },
   image: { flex: 1, width: '100%' },
   spinner: {
     position: 'absolute', alignSelf: 'center', padding: 8,
     backgroundColor: colors.cameraBackground, borderRadius: 12,
   },
-  footer: { paddingVertical: 12, gap: 10 },
+  footer: { paddingHorizontal: 0 },
   strip: { flexGrow: 0 },
-  filters: { paddingHorizontal: 16, gap: 8 },
+  filters: { paddingHorizontal: space.lg, gap: space.sm },
   filter: {
-    width: 94, padding: 4, borderRadius: 12, borderWidth: 2, borderColor: colors.border,
+    width: 94, padding: space.xs, borderRadius: radius.md, borderWidth: 2, borderColor: colors.border,
     backgroundColor: colors.surface,
   },
   activeFilter: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
@@ -166,17 +155,8 @@ const styles = StyleSheet.create({
   },
   filterText: { textAlign: 'center', color: colors.muted, fontWeight: '600', fontSize: 12, paddingVertical: 5 },
   activeText: { color: colors.accent, fontWeight: '800' },
-  actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 16 },
-  primaryButton: {
-    flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center',
-    borderRadius: 12, backgroundColor: colors.accent,
-  },
-  primaryText: { color: colors.onAccent, fontSize: 16, fontWeight: '700', padding: 8, textAlign: 'center' },
+  actions: { flexDirection: 'row', gap: space.sm, paddingHorizontal: space.lg },
+  confirm: { flex: 1 },
   dimmed: { opacity: 0.6 },
-  cancel: {
-    minWidth: 70, minHeight: 48, alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.accentSoft,
-  },
-  cancelText: { color: colors.accent, fontWeight: '700', fontSize: 15 },
   error: { color: colors.error, fontSize: 14, marginHorizontal: 16 },
 });

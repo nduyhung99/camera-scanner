@@ -1,4 +1,5 @@
 import { requireNativeModule } from 'expo';
+import { Platform } from 'react-native';
 
 export type DocumentFilter = 'original' | 'enhanced' | 'boosted' | 'bright' | 'paper' | 'grayscale' | 'monochrome';
 type FilteredDocument = Exclude<DocumentFilter, 'original'>;
@@ -8,6 +9,7 @@ type NativeDocumentOutput = {
   enhanceDocumentPhoto(uri: string, mode: FilteredDocument): Promise<string>;
   documentFilterPreviews(uri: string): Promise<FilterPreviews>;
   createDocumentPdf(images: string[], name: string): Promise<string>;
+  prepareDocumentJpeg(uri: string): Promise<string>;
   saveDocumentPdf(uri: string, name: string): Promise<boolean>;
 };
 
@@ -29,6 +31,10 @@ export function createDocumentPdf(images: string[], name: string) {
 
 export function saveDocumentPdf(uri: string, name: string) {
   return documentOutput().saveDocumentPdf(uri, name);
+}
+
+export async function prepareDocumentJpeg(uri: string) {
+  return Platform.OS === 'android' ? documentOutput().prepareDocumentJpeg(uri) : uri;
 }
 
 export function pdfFileName(input: string): string | undefined {

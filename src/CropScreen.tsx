@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   BackHandler,
   Image,
   Pressable,
@@ -11,7 +10,8 @@ import {
 } from 'react-native';
 
 import { cropDocumentPhoto, detectedCorners, initialCorners, moveCorner, type DocumentPhoto, type Point } from './documentCrop';
-import { colors } from './theme';
+import { colors, radius, space, type } from './theme';
+import { ActionButton, ScreenHeader, ui } from './ui';
 
 const handleRadius = 22;
 
@@ -88,18 +88,15 @@ export default function CropScreen({
 
   return (
     <View style={styles.screen}>
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.title}>Cắt tài liệu</Text>
-        <Text style={styles.instructions}>
-          {manualFrame
-            ? 'Đang dùng khung bạn chỉnh lúc chụp. Bạn có thể chỉnh lại trước khi lưu.'
-            : inner
-              ? 'Đã đề xuất mép thẻ bên trong. Bạn có thể chọn giữ cả khung ngoài.'
-              : suggestion
-                ? 'Đã đề xuất viền tài liệu. Kiểm tra và chỉnh bốn góc nếu cần.'
-                : 'Kéo bốn góc sát vùng tài liệu bạn muốn giữ.'}
-        </Text>
-      </View>
+      <ScreenHeader title="Cắt tài liệu" icon="crop-outline" subtitle={
+        manualFrame
+          ? 'Đang dùng khung bạn chỉnh lúc chụp. Bạn có thể chỉnh lại trước khi lưu.'
+          : inner
+            ? 'Đã đề xuất mép thẻ bên trong. Bạn có thể chọn giữ cả khung ngoài.'
+            : suggestion
+              ? 'Đã đề xuất viền tài liệu. Kiểm tra và chỉnh bốn góc nếu cần.'
+              : 'Kéo bốn góc sát vùng tài liệu bạn muốn giữ.'
+      } />
 
       <View style={styles.preview}>
         <View style={styles.stage} onLayout={layout}>
@@ -157,7 +154,7 @@ export default function CropScreen({
         </View>
       </View>
 
-      <View style={styles.footer}>
+      <View style={ui.footer}>
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         {inner && suggestion ? (
           <View style={styles.secondaryActions}>
@@ -176,28 +173,12 @@ export default function CropScreen({
           </View>
         ) : null}
         <View style={styles.secondaryActions}>
-          <Pressable accessibilityRole="button" disabled={processing} onPress={onCancel} style={styles.secondaryButton}>
-            <Text style={styles.secondaryLabel}>Hủy</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            disabled={processing || !imageReady}
-            onPress={() => setCorners(defaultCorners)}
-            style={styles.secondaryButton}
-          >
-            <Text style={styles.secondaryLabel}>Đặt lại góc</Text>
-          </Pressable>
+          <ActionButton label="Hủy" disabled={processing} style={styles.actionCell} onPress={onCancel} />
+          <ActionButton label="Đặt lại góc" icon="refresh-outline" disabled={processing || !imageReady}
+            style={styles.actionCell} onPress={() => setCorners(defaultCorners)} />
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: processing || !imageReady, busy: processing }}
-          disabled={processing || !imageReady}
-          onPress={() => void confirm()}
-          style={({ pressed }) => [styles.confirm, (pressed || processing || !imageReady) && styles.dimmed]}
-        >
-          {processing ? <ActivityIndicator color={colors.onAccent} /> : null}
-          <Text style={styles.confirmLabel}>{processing ? 'Đang cắt ảnh…' : 'Dùng trang này'}</Text>
-        </Pressable>
+        <ActionButton primary icon="checkmark" label={processing ? 'Đang cắt ảnh…' : 'Dùng trang này'}
+          disabled={!imageReady} busy={processing} onPress={() => void confirm()} />
       </View>
     </View>
   );
@@ -251,21 +232,15 @@ function CornerHandle({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: { paddingHorizontal: 24, paddingVertical: 18, gap: 5 },
-  title: { fontSize: 27, fontWeight: '800', color: colors.text },
-  instructions: { fontSize: 15, lineHeight: 21, color: colors.muted },
   preview: { flex: 1, backgroundColor: colors.cameraBackground },
   stage: { flex: 1 },
   edge: { position: 'absolute', height: 4, backgroundColor: colors.cameraOutline, borderWidth: 1, borderColor: colors.cameraBackground },
   handle: { position: 'absolute', width: handleRadius * 2, height: handleRadius * 2, alignItems: 'center', justifyContent: 'center' },
   handleDot: { width: 18, height: 18, borderRadius: 9, borderColor: colors.onAccent, borderWidth: 2, backgroundColor: colors.accent },
-  footer: { padding: 18, gap: 10 },
-  secondaryActions: { flexDirection: 'row', gap: 8 },
-  secondaryButton: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 10, backgroundColor: colors.accentSoft },
-  secondaryLabel: { color: colors.accent, fontSize: 15, fontWeight: '700', padding: 8 },
+  secondaryActions: { flexDirection: 'row', gap: space.sm },
+  actionCell: { flex: 1 },
+  secondaryButton: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: radius.md, backgroundColor: colors.accentSoft },
+  secondaryLabel: { color: colors.accent, fontSize: type.body, fontWeight: '700', padding: space.sm, textAlign: 'center' },
   selectedFrame: { borderWidth: 1, borderColor: colors.accent },
-  confirm: { minHeight: 50, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, borderRadius: 12, backgroundColor: colors.accent },
-  confirmLabel: { color: colors.onAccent, fontSize: 16, fontWeight: '700', padding: 8 },
-  dimmed: { opacity: 0.65 },
   error: { color: colors.error, fontSize: 14, lineHeight: 20 },
 });
