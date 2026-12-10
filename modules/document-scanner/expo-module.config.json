@@ -1,5 +1,8 @@
 {
-  "platforms": ["android"],
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["DocumentTextModule"]
+  },
   "android": {
     "modules": ["expo.modules.documentscanner.DocumentScannerModule"]
   }

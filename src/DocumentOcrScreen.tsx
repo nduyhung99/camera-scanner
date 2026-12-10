@@ -1,0 +1,140 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Clipboard from 'expo-clipboard';
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import type { StoredDocument } from './documentLibrary';
+import { recognizeDocumentText } from './documentText';
+import { colors, radius, space, type } from './theme';
+import { ActionButton, ScreenHeader, ui } from './ui';
+
+type Page = StoredDocument['pages'][number];
+
+export default function DocumentOcrScreen({ document, initialPage, onBack, onRecognized }: {
+  document: StoredDocument;
+  initialPage: number;
+  onBack: () => void;
+  onRecognized: (page: Page, text: string) => Promise<void>;
+}) {
+  const [pageIndex, setPageIndex] = useState(initialPage);
+  const [progress, setProgress] = useState<{ current: number; total: number }>();
+  const [notice, setNotice] = useState<{ message: string; error?: boolean }>();
+  const scanning = useRef(false);
+  const current = document.pages[pageIndex];
+  const pending = document.pages.filter(({ text }) => text === undefined);
+
+  useEffect(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!scanning.current) onBack();
+      return true;
+    });
+    return () => listener.remove();
+  }, [onBack]);
+
+  async function recognize(pages: Page[]) {
+    if (scanning.current || !pages.length) return;
+    scanning.current = true;
+    setNotice(undefined);
+    let completed = 0;
+    try {
+      for (const [index, page] of pages.entries()) {
+        setProgress({ current: index + 1, total: pages.length });
+        try {
+          const text = await recognizeDocumentText(page.uri);
+          await onRecognized(page, text);
+          completed++;
+        } catch {
+          // A failed page can be retried without discarding results from the other pages.
+        }
+      }
+      if (completed === pages.length) {
+        setNotice({ message: `Đã xử lý ${completed} trang.` });
+      } else {
+        setNotice({ message: `Đã xử lý ${completed}/${pages.length} trang. Hãy thử lại với trang gặp lỗi.`, error: true });
+      }
+    } finally {
+      scanning.current = false;
+      setProgress(undefined);
+    }
+  }
+
+  async function copyText(text: string) {
+    try {
+      if (!await Clipboard.setStringAsync(text)) throw new Error('Clipboard unavailable');
+      setNotice({ message: 'Đã sao chép văn bản.' });
+    } catch {
+      setNotice({ message: 'Không thể sao chép văn bản. Hãy thử lại.', error: true });
+    }
+  }
+
+  return (
+    <View style={styles.screen}>
+      <ScreenHeader title="Nhận dạng chữ" subtitle={document.title} onBack={() => { if (!scanning.current) onBack(); }} />
+      <View style={styles.pagePicker}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pageList}>
+          {document.pages.map((page, index) => (
+            <Pressable key={page.name} accessibilityRole="radio" accessibilityLabel={`Trang ${index + 1}`}
+              accessibilityState={{ checked: pageIndex === index, disabled: !!progress }} disabled={!!progress}
+              onPress={() => { setPageIndex(index); setNotice(undefined); }}
+              style={[styles.page, pageIndex === index && styles.selected]}>
+              <Image source={{ uri: page.uri }} resizeMode="contain" resizeMethod="resize" style={styles.thumbnail} />
+              <View style={styles.pageLabel}>
+                {page.text !== undefined ? <Ionicons name="checkmark-circle" color={colors.accent} size={14} /> : null}
+                <Text style={styles.label}>Trang {index + 1}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={ui.card}>
+          <Text accessibilityRole="header" style={ui.heading}>Văn bản trang {pageIndex + 1}</Text>
+          {current?.text ? (
+            <Text selectable style={styles.recognized}>{current.text}</Text>
+          ) : (
+            <Text style={ui.body}>
+              {current?.text === '' ? 'Không tìm thấy văn bản trên trang này.' : 'Trang này chưa được nhận dạng.'}
+            </Text>
+          )}
+        </View>
+        {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.error : ui.body}>{notice.message}</Text> : null}
+      </ScrollView>
+
+      <View style={ui.footer}>
+        {progress ? (
+          <Text accessibilityLiveRegion="polite" style={ui.body}>Đang nhận dạng {progress.current}/{progress.total} trang…</Text>
+        ) : null}
+        <ActionButton primary icon="scan-outline" label={current?.text !== undefined ? 'Nhận dạng lại trang' : 'Nhận dạng trang'}
+          busy={!!progress} disabled={!current} onPress={() => { if (current) void recognize([current]); }} />
+        <View style={styles.actions}>
+          {document.pages.length > 1 && pending.length ? (
+            <ActionButton icon="document-text-outline" label={pending.length === document.pages.length
+              ? 'Nhận dạng tất cả' : 'Nhận dạng trang còn lại'} style={styles.action} disabled={!!progress}
+              onPress={() => void recognize(pending)} />
+          ) : null}
+          {current?.text ? (
+            <ActionButton icon="copy-outline" label="Sao chép văn bản" style={styles.action} disabled={!!progress}
+              onPress={() => { if (current.text) void copyText(current.text); }} />
+          ) : null}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  pagePicker: { paddingVertical: space.sm },
+  pageList: { gap: space.sm, paddingHorizontal: space.lg },
+  page: { width: 90, borderRadius: radius.md, backgroundColor: colors.surface, padding: space.xs, gap: space.xs,
+    borderWidth: 1, borderColor: colors.border },
+  selected: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  thumbnail: { height: 70, borderRadius: radius.sm, backgroundColor: colors.field },
+  pageLabel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs },
+  label: { color: colors.text, fontSize: type.caption, fontWeight: '700' },
+  content: { padding: space.lg, gap: space.md },
+  recognized: { color: colors.text, fontSize: type.body, lineHeight: 23 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  action: { flexGrow: 1 },
+  error: { color: colors.error, fontSize: type.body },
+});

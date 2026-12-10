@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
+import android.net.Uri
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
@@ -17,6 +18,9 @@ import androidx.lifecycle.LifecycleOwner
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -64,6 +68,29 @@ class DocumentScannerModule : Module() {
       withContext(Dispatchers.IO) {
         val context = requireNotNull(appContext.reactContext)
         DocumentGallery(context, scannedPageFiles(context)).save(uri, name)
+      }
+    }
+
+    AsyncFunction("recognizeDocumentText").SuspendBody<String, String> { uri ->
+      withContext(Dispatchers.IO) {
+        val context = requireNotNull(appContext.reactContext)
+        val local = scannedPageFiles(context).localJpeg(uri)
+        val image = InputImage.fromFilePath(context, Uri.parse(local))
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        try {
+          suspendCancellableCoroutine { continuation ->
+            recognizer.process(image).addOnCompleteListener { task ->
+              if (!continuation.isActive) return@addOnCompleteListener
+              when {
+                task.isSuccessful -> continuation.resume(task.result.text)
+                task.isCanceled -> continuation.cancel()
+                else -> continuation.resumeWithException(task.exception ?: IllegalStateException("OCR failed"))
+              }
+            }
+          }
+        } finally {
+          recognizer.close()
+        }
       }
     }
 

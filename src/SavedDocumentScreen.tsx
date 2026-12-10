@@ -5,7 +5,7 @@ import { colors, radius, space, type } from './theme';
 import { ActionButton, ScreenHeader, ui } from './ui';
 
 export default function SavedDocumentScreen({
-  document, busy, message, failedAppend, onBack, onAdd, onExport, onRename, onMovePage, onRemovePage, onDelete, onSettings,
+  document, busy, message, failedAppend, onBack, onAdd, onExport, onRename, onMovePage, onRemovePage, onDelete, onSettings, onOcr,
 }: {
   document: StoredDocument;
   busy: boolean;
@@ -19,6 +19,7 @@ export default function SavedDocumentScreen({
   onRemovePage: (name: string) => void;
   onDelete: () => void;
   onSettings?: () => void;
+  onOcr?: () => void;
 }) {
   const count = document.pages.length;
 
@@ -44,6 +45,7 @@ export default function SavedDocumentScreen({
         contentContainerStyle={styles.list}
         ListHeaderComponent={(
           <View style={styles.row}>
+            {onOcr ? <ActionButton label="Nhận dạng chữ" icon="text-outline" onPress={onOcr} disabled={busy} style={styles.cell} /> : null}
             <ActionButton label="Đổi tên" icon="create-outline" onPress={onRename} disabled={busy} style={styles.cell} />
             <ActionButton label="Xóa tài liệu" icon="trash-outline" onPress={confirmDelete} disabled={busy} style={styles.cell} />
           </View>

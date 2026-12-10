@@ -7,10 +7,10 @@ export type StoredDocument = {
   id: string;
   title: string;
   updatedAt: number;
-  pages: { name: string; uri: string }[];
+  pages: { name: string; uri: string; text?: string }[];
 };
 
-type RecordRow = { id: string; title: string; pages: string; updated_at: number };
+type RecordRow = { id: string; title: string; pages: string; ocr: string; updated_at: number };
 
 const folderName = 'scanned-documents';
 const documentId = /^[a-f0-9]{32}$/;
@@ -42,9 +42,14 @@ async function initialize() {
         id TEXT PRIMARY KEY NOT NULL,
         title TEXT NOT NULL,
         pages TEXT NOT NULL,
+        ocr TEXT NOT NULL DEFAULT '{}',
         updated_at INTEGER NOT NULL
       );
     `);
+    const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(documents)');
+    if (!columns.some(({ name }) => name === 'ocr')) {
+      await db.execAsync("ALTER TABLE documents ADD COLUMN ocr TEXT NOT NULL DEFAULT '{}'");
+    }
     root().create({ idempotent: true, intermediates: true });
     await removeOrphanedPhotos(db);
     return db;
@@ -88,11 +93,16 @@ function readPageNames(row: RecordRow): string[] {
 }
 
 function storedDocument(row: RecordRow): StoredDocument {
+  const texts: unknown = JSON.parse(row.ocr);
+  const ocr = texts && typeof texts === 'object' && !Array.isArray(texts) ? texts as Record<string, unknown> : {};
   return {
     id: row.id,
     title: row.title,
     updatedAt: row.updated_at,
-    pages: readPageNames(row).map((name) => ({ name, uri: new File(folder(row.id), name).uri })),
+    pages: readPageNames(row).map((name) => {
+      const text = ocr[name];
+      return { name, uri: new File(folder(row.id), name).uri, text: typeof text === 'string' ? text : undefined };
+    }),
   };
 }
 
@@ -130,15 +140,18 @@ async function copyPages(target: Directory, batch: string, sources: string[]) {
   }
 }
 
-function toRow(id: string, title: string, names: string[]): RecordRow {
-  return { id, title, pages: JSON.stringify(names), updated_at: Date.now() };
+function toRow(id: string, title: string, names: string[], previousPages: StoredDocument['pages'] = []): RecordRow {
+  const included = new Set(names);
+  const texts = Object.fromEntries(previousPages.filter(({ name, text }) => included.has(name) && text !== undefined)
+    .map(({ name, text }) => [name, text]));
+  return { id, title, pages: JSON.stringify(names), ocr: JSON.stringify(texts), updated_at: Date.now() };
 }
 
 async function update(db: SQLiteDatabase, row: RecordRow) {
   const document = storedDocument(row);
   const result = await db.runAsync(
-    'UPDATE documents SET title = ?, pages = ?, updated_at = ? WHERE id = ?',
-    row.title, row.pages, row.updated_at, row.id,
+    'UPDATE documents SET title = ?, pages = ?, ocr = ?, updated_at = ? WHERE id = ?',
+    row.title, row.pages, row.ocr, row.updated_at, row.id,
   );
   if (!result.changes) throw new Error('Document was removed');
   return document;
@@ -177,7 +190,7 @@ export function appendDocumentPages(id: string, sources: string[]) {
     try {
       return await update(db, toRow(id, document.title, [
         ...document.pages.map(({ name }) => name), ...files.map((file) => file.name),
-      ]));
+      ], document.pages));
     } catch (error) {
       files.forEach(discard);
       throw error;
@@ -190,7 +203,7 @@ export function renameDocument(id: string, input: string) {
     const document = await requireDocument(db, id);
     const title = validatedTitle(input);
     if (title === document.title) return document;
-    return update(db, toRow(id, title, document.pages.map(({ name }) => name)));
+    return update(db, toRow(id, title, document.pages.map(({ name }) => name), document.pages));
   });
 }
 
@@ -203,7 +216,7 @@ export function moveDocumentPage(id: string, name: string, direction: -1 | 1) {
     if (from < 0 || to < 0 || to >= pages.length) return document;
     pages.splice(from, 1);
     pages.splice(to, 0, name);
-    return update(db, toRow(id, document.title, pages));
+    return update(db, toRow(id, document.title, pages, document.pages));
   });
 }
 
@@ -214,9 +227,18 @@ export function removeDocumentPage(id: string, name: string) {
     if (remaining.length === document.pages.length) return document;
     if (!remaining.length) throw new Error('A document needs at least one page');
 
-    const updated = await update(db, toRow(id, document.title, remaining.map((page) => page.name)));
+    const updated = await update(db, toRow(id, document.title, remaining.map((page) => page.name), remaining));
     discard(new File(folder(id), name));
     return updated;
+  });
+}
+
+export function saveDocumentPageText(id: string, name: string, text: string) {
+  return withLibrary(async (db) => {
+    const document = await requireDocument(db, id);
+    if (!document.pages.some((page) => page.name === name)) throw new Error('Page was removed');
+    const pages = document.pages.map((page) => page.name === name ? { ...page, text: text.trim() } : page);
+    return update(db, toRow(id, document.title, pages.map((page) => page.name), pages));
   });
 }
 

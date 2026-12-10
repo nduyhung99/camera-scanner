@@ -262,7 +262,7 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
                   style={[styles.page, selection.has(index) && styles.selected]}
                 >
                   <Image source={{ uri }} resizeMode="contain" resizeMethod="resize" style={styles.thumbnail} />
-                  {selection.has(index) ? (
+                  {multiple && selection.has(index) ? (
                     <View style={styles.pageCheck}><Ionicons name="checkmark" size={14} color={colors.onAccent} /></View>
                   ) : null}
                   <Text style={styles.pageLabel}>Trang {index + 1}</Text>

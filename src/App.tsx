@@ -17,13 +17,15 @@ import { captureDocument } from './capture';
 import CropScreen from './CropScreen';
 import DocumentLibraryScreen from './DocumentLibraryScreen';
 import DocumentNameScreen from './DocumentNameScreen';
+import DocumentOcrScreen from './DocumentOcrScreen';
 import {
   appendDocumentPages, deleteDocument, listDocuments, moveDocumentPage, removeDocumentPage,
-  renameDocument, saveNewDocument, type StoredDocument,
+  renameDocument, saveDocumentPageText, saveNewDocument, type StoredDocument,
 } from './documentLibrary';
 import EnhanceScreen from './EnhanceScreen';
 import ExportScreen from './ExportScreen';
 import { prepareDocumentPhoto, type DocumentPhoto } from './documentCrop';
+import { supportsDocumentText } from './documentText';
 import SavedDocumentScreen from './SavedDocumentScreen';
 import { scanDocument } from './scanner';
 import { colors, radius, space, type } from './theme';
@@ -54,6 +56,7 @@ export default function App() {
   const [session, setSession] = useState<ScanSession | null>(null);
   const [pendingCrop, setPendingCrop] = useState<{ photo: DocumentPhoto; target: CaptureTarget } | null>(null);
   const [pendingEnhancement, setPendingEnhancement] = useState<{ uri: string; target: CaptureTarget } | null>(null);
+  const [ocrPage, setOcrPage] = useState<number>();
   const [showExport, setShowExport] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -92,7 +95,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (Platform.OS !== 'android' || pendingCrop || pendingEnhancement || showExport || nameRequest) return;
+    if (Platform.OS !== 'android' || pendingCrop || pendingEnhancement || showExport || ocrPage !== undefined || nameRequest) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       if (scanInProgress.current || mutationInProgress.current) return true;
       if (activeId) {
@@ -108,7 +111,7 @@ export default function App() {
       return false;
     });
     return () => back.remove();
-  }, [activeId, nameRequest, pendingCrop, pendingEnhancement, showExport, tab]);
+  }, [activeId, nameRequest, ocrPage, pendingCrop, pendingEnhancement, showExport, tab]);
 
   async function scanPages(mode: 'scan' | 'camera', documentId?: string) {
     if (scanInProgress.current || mutationInProgress.current || pendingCrop) return;
@@ -315,6 +318,11 @@ export default function App() {
             images={activeDocument?.pages.map(({ uri }) => uri) ?? session?.images ?? []}
             documentName={activeDocument?.title} onBack={() => setShowExport(false)}
           />
+        ) : ocrPage !== undefined && activeDocument ? (
+          <DocumentOcrScreen document={activeDocument} initialPage={ocrPage} onBack={() => setOcrPage(undefined)}
+            onRecognized={async (page, text) => {
+              upsertDocument(await saveDocumentPageText(activeDocument.id, page.name, text));
+            }} />
         ) : activeDocument ? (
           <SavedDocumentScreen document={activeDocument} busy={mutating || scanning} message={message}
             onSettings={showCameraSettings ? openCameraSettings : undefined}
@@ -326,7 +334,7 @@ export default function App() {
               },
             } : undefined}
             onBack={closeDocument} onAdd={() => void scanPages('scan', activeDocument.id)}
-            onExport={() => setShowExport(true)} onRename={() => requestName('rename')}
+            onExport={() => setShowExport(true)} onOcr={supportsDocumentText ? () => setOcrPage(0) : undefined} onRename={() => requestName('rename')}
             onMovePage={(name, direction) => void editPages(() => moveDocumentPage(activeDocument.id, name, direction))}
             onRemovePage={(name) => void editPages(() => removeDocumentPage(activeDocument.id, name))}
             onDelete={() => void removeDocument(activeDocument.id)} />
@@ -338,7 +346,11 @@ export default function App() {
               setLibraryStatus('loading');
               setLibraryAttempt((attempt) => attempt + 1);
             }}
-            onOpen={(id) => { setMessage(undefined); setActiveId(id); }}
+            onOpen={(id, pageIndex) => {
+              setMessage(undefined);
+              setActiveId(id);
+              setOcrPage(supportsDocumentText ? pageIndex : undefined);
+            }}
             onScan={() => { selectTab('scan'); void scanPages('scan'); }} />
         ) : (
           <>

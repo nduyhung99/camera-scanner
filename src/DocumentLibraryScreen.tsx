@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { StoredDocument } from './documentLibrary';
@@ -9,7 +9,7 @@ import { ActionButton, ScreenHeader, ui } from './ui';
 const formatDate = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 function searchKey(value: string) {
-  return value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+  return value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ');
 }
 
 export default function DocumentLibraryScreen({ documents, loading, error, onRetry, onOpen, onScan }: {
@@ -17,12 +17,21 @@ export default function DocumentLibraryScreen({ documents, loading, error, onRet
   loading: boolean;
   error: boolean;
   onRetry: () => void;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, pageIndex?: number) => void;
   onScan: () => void;
 }) {
   const [search, setSearch] = useState('');
   const query = searchKey(search);
-  const results = documents.filter(({ title }) => searchKey(title).includes(query));
+  const searchable = useMemo(() => documents.map((document) => ({
+    document,
+    title: searchKey(document.title),
+    texts: document.pages.map(({ text }) => searchKey(text ?? '')),
+  })), [documents]);
+  const results = searchable.flatMap<{ document: StoredDocument; page?: number }>(({ document, title, texts }) => {
+    if (!query || title.includes(query)) return [{ document, page: undefined }];
+    const index = texts.findIndex((text) => text.includes(query));
+    return index >= 0 ? [{ document, page: index + 1 }] : [];
+  });
 
   return (
     <View style={styles.screen}>
@@ -31,7 +40,7 @@ export default function DocumentLibraryScreen({ documents, loading, error, onRet
         <View style={styles.search}>
           <Ionicons name="search-outline" size={20} color={colors.muted} />
           <TextInput
-            accessibilityLabel="Tìm theo tên tài liệu" placeholder="Tìm theo tên" value={search}
+            accessibilityLabel="Tìm tài liệu" placeholder="Tìm theo tên hoặc nội dung" value={search}
             onChangeText={setSearch} returnKeyType="search" placeholderTextColor={colors.muted} style={styles.input}
           />
         </View>
@@ -45,7 +54,7 @@ export default function DocumentLibraryScreen({ documents, loading, error, onRet
         </View>
       ) : (
         <FlatList
-          data={results} keyExtractor={(item) => item.id} keyboardShouldPersistTaps="handled"
+          data={results} keyExtractor={({ document }) => document.id} keyboardShouldPersistTaps="handled"
           style={styles.screen} contentContainerStyle={results.length ? styles.list : styles.center}
           ListEmptyComponent={query ? (
             <Text style={ui.body}>Không tìm thấy tài liệu phù hợp.</Text>
@@ -56,15 +65,17 @@ export default function DocumentLibraryScreen({ documents, loading, error, onRet
               <ActionButton label="Quét tài liệu" primary icon="scan-outline" onPress={onScan} />
             </View>
           )}
-          renderItem={({ item }) => (
+          renderItem={({ item: { document: item, page } }) => (
             <Pressable
               accessibilityRole="button" accessibilityLabel={`${item.title}, ${item.pages.length} trang`}
-              onPress={() => onOpen(item.id)} style={({ pressed }) => [ui.card, styles.row, pressed && styles.pressed]}
+              onPress={() => onOpen(item.id, page ? page - 1 : undefined)}
+              style={({ pressed }) => [ui.card, styles.row, pressed && styles.pressed]}
             >
               <Image source={{ uri: item.pages[0]?.uri }} resizeMode="contain" resizeMethod="resize" style={styles.cover} />
               <View style={styles.summary}>
                 <Text numberOfLines={2} style={styles.title}>{item.title}</Text>
                 <Text style={ui.body}>{item.pages.length} trang · {formatDate.format(item.updatedAt)}</Text>
+                {page ? <Text style={styles.match}>Khớp nội dung trang {page}</Text> : null}
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
             </Pressable>
@@ -90,5 +101,6 @@ const styles = StyleSheet.create({
   cover: { width: 54, height: 70, borderRadius: radius.sm, backgroundColor: colors.field },
   summary: { flex: 1 },
   title: { fontWeight: '800', color: colors.text, fontSize: type.body },
+  match: { color: colors.accent, fontSize: type.caption },
   pressed: { opacity: 0.65 },
 });

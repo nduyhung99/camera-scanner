@@ -2,7 +2,7 @@
 
 Prototype React Native và TypeScript cho Android và iOS. Nút **Quét tài liệu** mở ML Kit Document Scanner trên Android hoặc VisionKit trên iOS. Sau khi xác nhận, ứng dụng hiển thị ảnh JPEG từng trang theo thứ tự SDK trả về. Hủy hoặc gặp lỗi khi quét sẽ giữ bản xem trước hiện tại. Ảnh được xem trực tiếp từ URI do SDK trả về và màn hình xem trước dùng dữ liệu của phiên đang mở. Chọn **Lưu tài liệu** để giữ bản quét trong thư viện ngoại tuyến.
 
-[Thiết kế giao diện và biểu tượng](docs/design.md) · [Kế hoạch và kiểm tra thư viện tài liệu](docs/phase-2.md)
+[Thiết kế giao diện và biểu tượng](docs/design.md) · [Kế hoạch thư viện](docs/phase-2.md) · [Kế hoạch và kiểm tra OCR](docs/phase-3-ocr.md)
 
 ## Chạy trên máy thật để phát triển
 
@@ -60,4 +60,4 @@ APK thử nghiệm và APK EAS có thể dùng hai khóa ký khác nhau. Khi chu
 
 Trên Android, chế độ **Tăng độ rõ** giảm bóng cục bộ và tự bù sáng nếu nền tài liệu còn tối. Hãy thử trên một trang đủ sáng và một trang có bóng để so sánh với **Gốc**.
 
-`npm run typecheck` và `npm run lint` kiểm tra mã TypeScript. Bản quét đã lưu có thể đổi thứ tự trang trong tab **Tài liệu**. OCR thuộc giai đoạn tiếp theo.
+`npm run typecheck` và `npm run lint` kiểm tra mã TypeScript. Bản quét đã lưu có thể đổi thứ tự trang trong tab **Tài liệu**. Mở **Nhận dạng chữ** trong một tài liệu đã lưu để nhận dạng ngoại tuyến, sao chép hoặc tìm lại văn bản trong thư viện.
