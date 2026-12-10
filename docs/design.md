@@ -6,7 +6,7 @@
 - **Tài liệu** chứa các bản quét đã lưu. Tìm theo tên hoặc mở tài liệu để quản lý trang và xuất lại.
 - **Thông tin** chứa phiên bản, liên kết mã nguồn và bản cài đặt. Các tab dùng chung thanh điều hướng.
 - Mỗi bước chỉnh ảnh chiếm một màn hình với một việc chính. Luồng camera tích hợp Android đi qua **Cắt tài liệu** → **Làm rõ trang** → **Bản quét**. Vùng ảnh và camera dùng nền tối để thấy mép trang và các điểm kéo.
-- **Xuất tài liệu** mở từ bản quét. **Ảnh JPG** cho phép chọn trang, lưu một hoặc tất cả vào thư viện và chia sẻ trang đã chọn. Trên Android, **PDF** gộp các trang thành một tệp, có thể lưu hoặc chia sẻ.
+- **Xuất tài liệu** mở từ bản quét. **Ảnh JPG** cho phép chọn nhiều trang, lưu phần đã chọn hoặc tất cả ảnh và chia sẻ một trang. Mỗi lượt lưu tạo bản mới. Android lưu ở `DCIM/Camera Scanner`, iOS lưu vào thư viện Ảnh. Trên Android, **PDF** gộp các trang thành một tệp, có thể lưu hoặc chia sẻ.
 
 ## Thành phần dùng chung
 

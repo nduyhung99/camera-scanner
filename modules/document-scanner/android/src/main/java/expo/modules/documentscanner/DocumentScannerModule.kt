@@ -1,6 +1,7 @@
 package expo.modules.documentscanner
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.util.Log
@@ -55,8 +56,14 @@ class DocumentScannerModule : Module() {
     AsyncFunction("prepareDocumentJpeg").SuspendBody<String, String> { uri ->
       withContext(Dispatchers.IO) {
         val context = requireNotNull(appContext.reactContext)
-        ScannedPageFiles(appContext.cacheDirectory, context.contentResolver, File(context.filesDir, "scanned-documents"))
-          .localJpeg(uri)
+        scannedPageFiles(context).localJpeg(uri)
+      }
+    }
+
+    AsyncFunction("saveDocumentJpeg").SuspendBody<Unit, String, String> { uri, name ->
+      withContext(Dispatchers.IO) {
+        val context = requireNotNull(appContext.reactContext)
+        DocumentGallery(context, scannedPageFiles(context)).save(uri, name)
       }
     }
 
@@ -146,6 +153,10 @@ class DocumentScannerModule : Module() {
   )
 
   private fun photoProcessor() = DocumentPhotoProcessor(appContext.cacheDirectory)
+
+  private fun scannedPageFiles(context: Context) = ScannedPageFiles(
+    appContext.cacheDirectory, context.contentResolver, File(context.filesDir, "scanned-documents")
+  )
 
   private fun activeActivity(): ComponentActivity {
     val activity = appContext.currentActivity as? ComponentActivity

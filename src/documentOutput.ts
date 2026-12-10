@@ -10,6 +10,7 @@ type NativeDocumentOutput = {
   documentFilterPreviews(uri: string): Promise<FilterPreviews>;
   createDocumentPdf(images: string[], name: string): Promise<string>;
   prepareDocumentJpeg(uri: string): Promise<string>;
+  saveDocumentJpeg(uri: string, name: string): Promise<void>;
   saveDocumentPdf(uri: string, name: string): Promise<boolean>;
 };
 
@@ -35,6 +36,10 @@ export function saveDocumentPdf(uri: string, name: string) {
 
 export async function prepareDocumentJpeg(uri: string) {
   return Platform.OS === 'android' ? documentOutput().prepareDocumentJpeg(uri) : uri;
+}
+
+export function saveDocumentJpeg(uri: string, name: string) {
+  return documentOutput().saveDocumentJpeg(uri, name);
 }
 
 export function pdfFileName(input: string): string | undefined {

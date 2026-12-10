@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Asset, requestPermissionsAsync } from 'expo-media-library';
+import { requestPermissionsAsync } from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Image, Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, BackHandler, Image, Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { createDocumentPdf, pdfFileName, prepareDocumentJpeg, saveDocumentPdf } from './documentOutput';
+import { galleryFileName, saveGalleryJpeg } from './galleryExport';
 import { colors, radius, space, type } from './theme';
 import { ActionButton, ScreenHeader, ui } from './ui';
 
@@ -26,15 +27,17 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
     const time = [now.getHours(), now.getMinutes()].map((part) => String(part).padStart(2, '0')).join('-');
     return `Tài liệu ${date} ${time}`;
   });
-  const [page, setPage] = useState(0);
+  const [selection, setSelection] = useState(() => new Set(images.length ? [0] : []));
   const [working, setWorking] = useState<ExportAction>();
   const [notice, setNotice] = useState<{ message: string; error?: boolean; settings?: boolean }>();
-  const [savedPages, setSavedPages] = useState<ReadonlySet<number>>(() => new Set<number>());
   const exporting = useRef(false);
   const pdf = useRef<{ name: string; uri: string } | null>(null);
   const jpegs = useRef(new Map<string, string>());
   const fileName = pdfFileName(name);
   const isPdf = format === 'pdf';
+  const allPages = images.map((_, index) => index);
+  const sharePage = Array.from(selection).at(-1);
+  const destination = Platform.OS === 'android' ? 'DCIM/Camera Scanner' : 'thư viện Ảnh';
 
   function goBack() {
     if (!exporting.current) onBack();
@@ -48,6 +51,16 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
     return () => back.remove();
   }, [onBack]);
 
+  function togglePage(index: number) {
+    setSelection((previous) => {
+      const next = new Set(previous);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+    setNotice(undefined);
+  }
+
   async function jpegFor(index: number) {
     const source = images[index];
     if (!source) throw new Error('Missing scanned image');
@@ -59,12 +72,11 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
   }
 
   async function exportDocument(action: ExportAction) {
-    if (exporting.current || (isPdf && !fileName)) return;
+    if (exporting.current || (isPdf && !fileName) || (!isPdf && action !== 'save-all' && !selection.size)) return;
     exporting.current = true;
     setWorking(action);
     setNotice(undefined);
     Keyboard.dismiss();
-    let savedCount = 0;
     try {
       if (action === 'share' && !await Sharing.isAvailableAsync()) {
         setNotice({ message: 'Thiết bị không hỗ trợ chia sẻ. Bạn vẫn có thể lưu tệp.', error: true });
@@ -81,7 +93,8 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
           await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Chia sẻ PDF' });
         }
       } else if (action === 'share') {
-        await Sharing.shareAsync(await jpegFor(page), { mimeType: 'image/jpeg', UTI: 'public.jpeg', dialogTitle: 'Chia sẻ ảnh' });
+        if (sharePage === undefined) return;
+        await Sharing.shareAsync(await jpegFor(sharePage), { mimeType: 'image/jpeg', UTI: 'public.jpeg', dialogTitle: 'Chia sẻ ảnh' });
       } else {
         if (Platform.OS === 'ios' || (Platform.OS === 'android' && Number(Platform.Version) < 29)) {
           const permission = await requestPermissionsAsync(true);
@@ -94,22 +107,31 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
             return;
           }
         }
-        const indices = action === 'save-all' ? images.map((_, index) => index) : [page];
+        const indices = action === 'save-all' ? allPages : allPages.filter((index) => selection.has(index));
+        const date = new Date();
+        let savedCount = 0;
         for (const index of indices) {
-          if (savedPages.has(index)) continue;
-          await Asset.create(await jpegFor(index));
-          savedCount += 1;
-          setSavedPages((previous) => new Set(previous).add(index));
+          try {
+            await saveGalleryJpeg(images[index]!, galleryFileName(documentName, index + 1, date));
+            savedCount++;
+          } catch {
+            // A broken source page should not prevent the rest of the selection from being saved.
+          }
         }
-        setNotice({ message: savedCount ? `Đã lưu ${savedCount} ảnh vào thư viện.` : 'Các ảnh đã được lưu vào thư viện.' });
+        if (savedCount === indices.length) {
+          Alert.alert('Đã lưu ảnh', `Đã lưu ${savedCount} ảnh vào ${destination}.`);
+        } else if (savedCount) {
+          Alert.alert('Đã lưu một phần', `Đã lưu ${savedCount}/${indices.length} ảnh vào ${destination}.`);
+        } else {
+          setNotice({ message: 'Không thể lưu ảnh. Hãy kiểm tra bản quét và thử lại.', error: true });
+        }
       }
     } catch {
       if (isPdf) pdf.current = null;
       else jpegs.current.clear();
       setNotice({
-        message: savedCount ? `Đã lưu ${savedCount} ảnh. Hãy thử lại để lưu các trang còn lại.`
-          : isPdf ? 'Không thể xuất PDF. Hãy kiểm tra bản quét rồi thử lại.'
-            : 'Không thể xuất ảnh. Hãy kiểm tra bản quét rồi thử lại.',
+        message: isPdf ? 'Không thể xuất PDF. Hãy kiểm tra bản quét rồi thử lại.'
+          : 'Không thể xuất ảnh. Hãy kiểm tra bản quét rồi thử lại.',
         error: true,
       });
     } finally {
@@ -152,19 +174,28 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
           </View>
         ) : (
           <View style={ui.card}>
-            <Text style={styles.label}>{images.length === 1 ? 'Trang 1' : 'Chọn trang để xuất'}</Text>
+            <View style={styles.selectionHeader}>
+              <Text style={styles.label} accessibilityLiveRegion="polite">{`Đã chọn ${selection.size}/${images.length} trang`}</Text>
+              {images.length > 1 ? (
+                <ActionButton label={selection.size === images.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'} disabled={!!working}
+                  onPress={() => { setSelection(new Set(selection.size === images.length ? [] : allPages)); setNotice(undefined); }} />
+              ) : null}
+            </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pages}>
               {images.map((uri, index) => (
                 <Pressable
                   key={index}
-                  accessibilityRole="button"
+                  accessibilityRole="checkbox"
                   accessibilityLabel={`Trang ${index + 1}`}
-                  accessibilityState={{ selected: page === index, disabled: !!working }}
+                  accessibilityState={{ checked: selection.has(index), disabled: !!working }}
                   disabled={!!working}
-                  onPress={() => { setPage(index); setNotice(undefined); }}
-                  style={[styles.page, page === index && styles.selected]}
+                  onPress={() => togglePage(index)}
+                  style={[styles.page, selection.has(index) && styles.selected]}
                 >
                   <Image source={{ uri }} resizeMode="contain" resizeMethod="resize" style={styles.thumbnail} />
+                  {selection.has(index) ? (
+                    <View style={styles.pageCheck}><Ionicons name="checkmark" size={14} color={colors.onAccent} /></View>
+                  ) : null}
                   <Text style={styles.pageLabel}>Trang {index + 1}</Text>
                 </Pressable>
               ))}
@@ -183,18 +214,19 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
       <View style={ui.footer}>
         <ActionButton
           primary icon="download-outline"
-          label={isPdf ? 'Lưu PDF vào thiết bị' : savedPages.has(page) ? 'Ảnh này đã lưu' : 'Lưu ảnh vào thư viện'}
-          disabled={!!working || (isPdf ? !fileName : savedPages.has(page))}
+          label={isPdf ? 'Lưu PDF vào thiết bị' : selection.size ? `Lưu ${selection.size} ảnh đã chọn` : 'Lưu ảnh đã chọn'}
+          disabled={!!working || (isPdf ? !fileName : !selection.size)}
           busy={working === 'save'} onPress={() => void exportDocument('save')}
         />
         <View style={styles.actions}>
           {!isPdf && images.length > 1 ? (
             <ActionButton label="Lưu tất cả ảnh" style={styles.action} icon="images-outline"
-              disabled={!!working || savedPages.size === images.length}
+              disabled={!!working}
               busy={working === 'save-all'} onPress={() => void exportDocument('save-all')} />
           ) : null}
-          <ActionButton label={isPdf ? 'Chia sẻ PDF' : 'Chia sẻ ảnh'} style={styles.action} icon="share-outline"
-            disabled={!!working || (isPdf && !fileName)}
+          <ActionButton label={isPdf ? 'Chia sẻ PDF' : selection.size > 1 && sharePage !== undefined
+            ? `Chia sẻ trang ${sharePage + 1}` : 'Chia sẻ ảnh'} style={styles.action} icon="share-outline"
+            disabled={!!working || (isPdf ? !fileName : sharePage === undefined)}
             busy={working === 'share'} onPress={() => void exportDocument('share')} />
         </View>
       </View>
@@ -213,6 +245,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.field, color: colors.text, borderColor: colors.border,
     borderWidth: 1, padding: space.md, minHeight: 48, borderRadius: radius.md, fontSize: type.body,
   },
+  selectionHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
+  pageCheck: { position: 'absolute', top: space.sm, right: space.sm, borderRadius: radius.md, padding: 3, backgroundColor: colors.accent },
   pages: { gap: space.sm },
   page: { width: 84, padding: space.xs, borderRadius: radius.md, borderColor: colors.border, borderWidth: 1, gap: space.xs },
   thumbnail: { height: 83, borderRadius: radius.sm, backgroundColor: colors.cameraBackground },
