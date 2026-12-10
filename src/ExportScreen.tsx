@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { requestPermissionsAsync } from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, Image, Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Image, Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { createDocumentPdf, pdfFileName, prepareDocumentJpeg, saveDocumentPdf } from './documentOutput';
 import { galleryFileName, saveGalleryJpeg } from './galleryExport';
@@ -11,10 +11,11 @@ import { ActionButton, ScreenHeader, ui } from './ui';
 
 type Format = 'pdf' | 'jpg';
 type ExportAction = 'save' | 'save-all' | 'share';
+type PdfPage = { index: number; included: boolean };
 
 const formats = [
   { value: 'jpg', label: 'Ảnh JPG', icon: 'image-outline', hint: 'Mỗi trang là một ảnh' },
-  { value: 'pdf', label: 'PDF', icon: 'document-text-outline', hint: 'Gộp tất cả trang vào một tệp' },
+  { value: 'pdf', label: 'PDF', icon: 'document-text-outline', hint: 'Gộp các trang đã chọn' },
 ] as const;
 
 export default function ExportScreen({ images, onBack, documentName }: { images: string[]; onBack: () => void; documentName?: string }) {
@@ -27,15 +28,19 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
     const time = [now.getHours(), now.getMinutes()].map((part) => String(part).padStart(2, '0')).join('-');
     return `Tài liệu ${date} ${time}`;
   });
+  const [multiple, setMultiple] = useState(false);
   const [selection, setSelection] = useState(() => new Set(images.length ? [0] : []));
+  const [pdfPages, setPdfPages] = useState<PdfPage[]>(() => images.map((_, index) => ({ index, included: true })));
+  const [toast, setToast] = useState<{ message: string; partial?: boolean }>();
   const [working, setWorking] = useState<ExportAction>();
   const [notice, setNotice] = useState<{ message: string; error?: boolean; settings?: boolean }>();
   const exporting = useRef(false);
-  const pdf = useRef<{ name: string; uri: string } | null>(null);
+  const pdf = useRef<{ key: string; uri: string } | null>(null);
   const jpegs = useRef(new Map<string, string>());
   const fileName = pdfFileName(name);
   const isPdf = format === 'pdf';
   const allPages = images.map((_, index) => index);
+  const pdfImages = pdfPages.filter(({ included }) => included).map(({ index }) => images[index]!);
   const sharePage = Array.from(selection).at(-1);
   const destination = Platform.OS === 'android' ? 'DCIM/Camera Scanner' : 'thư viện Ảnh';
 
@@ -51,12 +56,42 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
     return () => back.remove();
   }, [onBack]);
 
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(undefined), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  function toggleMultiple() {
+    if (multiple) setSelection(new Set(images.length ? [sharePage ?? 0] : []));
+    setMultiple(!multiple);
+    setNotice(undefined);
+  }
+
   function togglePage(index: number) {
     setSelection((previous) => {
+      if (!multiple) return new Set([index]);
       const next = new Set(previous);
       if (next.has(index)) next.delete(index);
       else next.add(index);
       return next;
+    });
+    setNotice(undefined);
+  }
+
+  function togglePdfPage(index: number) {
+    setPdfPages((pages) => pages.map((page) => page.index === index ? { ...page, included: !page.included } : page));
+    setNotice(undefined);
+  }
+
+  function movePdfPage(index: number, offset: -1 | 1) {
+    setPdfPages((pages) => {
+      const position = pages.findIndex((page) => page.index === index);
+      const destination = position + offset;
+      if (position < 0 || destination < 0 || destination >= pages.length) return pages;
+      const reordered = [...pages];
+      [reordered[position], reordered[destination]] = [reordered[destination]!, reordered[position]!];
+      return reordered;
     });
     setNotice(undefined);
   }
@@ -72,10 +107,11 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
   }
 
   async function exportDocument(action: ExportAction) {
-    if (exporting.current || (isPdf && !fileName) || (!isPdf && action !== 'save-all' && !selection.size)) return;
+    if (exporting.current || (isPdf ? !fileName || !pdfImages.length : action !== 'save-all' && !selection.size)) return;
     exporting.current = true;
     setWorking(action);
     setNotice(undefined);
+    setToast(undefined);
     Keyboard.dismiss();
     try {
       if (action === 'share' && !await Sharing.isAvailableAsync()) {
@@ -84,11 +120,13 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
       }
       if (isPdf && fileName) {
         const existing = pdf.current;
-        const uri = existing?.name === fileName ? existing.uri : await createDocumentPdf(images, fileName);
-        pdf.current = { name: fileName, uri };
+        const key = JSON.stringify([fileName, pdfImages]);
+        const uri = existing?.key === key ? existing.uri : await createDocumentPdf(pdfImages, fileName);
+        pdf.current = { key, uri };
         if (action === 'save') {
           const saved = await saveDocumentPdf(uri, fileName);
-          setNotice({ message: saved ? 'Đã lưu tệp PDF.' : 'Đã hủy lưu PDF.' });
+          if (saved) setToast({ message: 'Đã lưu tệp PDF.' });
+          else setNotice({ message: 'Đã hủy lưu PDF.' });
         } else {
           await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Chia sẻ PDF' });
         }
@@ -119,9 +157,9 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
           }
         }
         if (savedCount === indices.length) {
-          Alert.alert('Đã lưu ảnh', `Đã lưu ${savedCount} ảnh vào ${destination}.`);
+          setToast({ message: `Đã lưu ${savedCount} ảnh vào ${destination}.` });
         } else if (savedCount) {
-          Alert.alert('Đã lưu một phần', `Đã lưu ${savedCount}/${indices.length} ảnh vào ${destination}.`);
+          setToast({ message: `Đã lưu ${savedCount}/${indices.length} ảnh vào ${destination}.`, partial: true });
         } else {
           setNotice({ message: 'Không thể lưu ảnh. Hãy kiểm tra bản quét và thử lại.', error: true });
         }
@@ -165,27 +203,58 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
           <Text style={ui.heading}>Ảnh JPG</Text>
         )}
         {isPdf ? (
-          <View style={ui.card}>
-            <Text style={styles.label}>Tên tệp PDF</Text>
-            <TextInput accessibilityLabel="Tên tệp PDF" value={name} onChangeText={setName}
-              editable={!working} maxLength={100} style={styles.input} />
-            {!fileName ? <Text style={styles.error}>Nhập tên hợp lệ, tối đa 96 ký tự.</Text> : null}
-            <Text style={ui.body}>Khổ A4 · {images.length} trang</Text>
-          </View>
+          <>
+            <View style={ui.card}>
+              <Text style={styles.label}>Tên tệp PDF</Text>
+              <TextInput accessibilityLabel="Tên tệp PDF" value={name} onChangeText={setName}
+                editable={!working} maxLength={100} style={styles.input} />
+              {!fileName ? <Text style={styles.error}>Nhập tên hợp lệ, tối đa 96 ký tự.</Text> : null}
+              <Text style={ui.body} accessibilityLiveRegion="polite">
+                {pdfImages.length ? `Khổ A4 · ${pdfImages.length}/${images.length} trang đã chọn` : 'Chọn ít nhất một trang để xuất PDF.'}
+              </Text>
+            </View>
+            <View style={ui.card}>
+              <Text accessibilityRole="header" style={styles.label}>Trang trong PDF</Text>
+              {pdfPages.map(({ index, included }, position) => (
+                <View key={index} style={[styles.pdfRow, included && styles.selected]}>
+                  <Pressable accessibilityRole="checkbox" accessibilityLabel={`Trang ${index + 1}`}
+                    accessibilityState={{ checked: included, disabled: !!working }} disabled={!!working}
+                    onPress={() => togglePdfPage(index)} style={styles.pdfPage}>
+                    <Ionicons name={included ? 'checkbox' : 'square-outline'} size={22} color={colors.accent} />
+                    <Image source={{ uri: images[index] }} resizeMode="contain" resizeMethod="resize" style={styles.pdfThumbnail} />
+                    <Text style={styles.label}>Trang {index + 1}</Text>
+                  </Pressable>
+                  {pdfPages.length > 1 ? (
+                    <View style={styles.pdfControls}>
+                      <PageMoveButton label={`Đưa trang ${index + 1} lên`} icon="chevron-up"
+                        onPress={() => movePdfPage(index, -1)} disabled={!!working || position === 0} />
+                      <PageMoveButton label={`Đưa trang ${index + 1} xuống`} icon="chevron-down"
+                        onPress={() => movePdfPage(index, 1)} disabled={!!working || position === pdfPages.length - 1} />
+                    </View>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          </>
         ) : (
           <View style={ui.card}>
             <View style={styles.selectionHeader}>
-              <Text style={styles.label} accessibilityLiveRegion="polite">{`Đã chọn ${selection.size}/${images.length} trang`}</Text>
+              <Text style={styles.label} accessibilityLiveRegion="polite">
+                {multiple ? `Đã chọn ${selection.size}/${images.length} trang` : 'Chọn ảnh để xuất'}
+              </Text>
               {images.length > 1 ? (
-                <ActionButton label={selection.size === images.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'} disabled={!!working}
-                  onPress={() => { setSelection(new Set(selection.size === images.length ? [] : allPages)); setNotice(undefined); }} />
+                <ActionButton label={multiple ? 'Chọn từng ảnh' : 'Chọn nhiều'} disabled={!!working} onPress={toggleMultiple} />
               ) : null}
             </View>
+            {multiple ? (
+              <ActionButton label={selection.size === images.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'} disabled={!!working}
+                onPress={() => { setSelection(new Set(selection.size === images.length ? [] : allPages)); setNotice(undefined); }} />
+            ) : null}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pages}>
               {images.map((uri, index) => (
                 <Pressable
                   key={index}
-                  accessibilityRole="checkbox"
+                  accessibilityRole={multiple ? 'checkbox' : 'radio'}
                   accessibilityLabel={`Trang ${index + 1}`}
                   accessibilityState={{ checked: selection.has(index), disabled: !!working }}
                   disabled={!!working}
@@ -212,25 +281,46 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
         ) : null}
       </ScrollView>
       <View style={ui.footer}>
+        {toast ? (
+          <View pointerEvents="none" style={styles.toast}>
+            <Ionicons name={toast.partial ? 'information-circle' : 'checkmark-circle'} size={19} color={colors.accent} />
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.toastText}>{toast.message}</Text>
+          </View>
+        ) : null}
         <ActionButton
           primary icon="download-outline"
-          label={isPdf ? 'Lưu PDF vào thiết bị' : selection.size ? `Lưu ${selection.size} ảnh đã chọn` : 'Lưu ảnh đã chọn'}
-          disabled={!!working || (isPdf ? !fileName : !selection.size)}
+          label={isPdf ? 'Lưu PDF vào thiết bị' : !multiple ? 'Lưu ảnh'
+            : selection.size ? `Lưu ${selection.size} ảnh đã chọn` : 'Lưu ảnh đã chọn'}
+          disabled={!!working || (isPdf ? !fileName || !pdfImages.length : !selection.size)}
           busy={working === 'save'} onPress={() => void exportDocument('save')}
         />
         <View style={styles.actions}>
-          {!isPdf && images.length > 1 ? (
+          {!isPdf && multiple ? (
             <ActionButton label="Lưu tất cả ảnh" style={styles.action} icon="images-outline"
               disabled={!!working}
               busy={working === 'save-all'} onPress={() => void exportDocument('save-all')} />
           ) : null}
           <ActionButton label={isPdf ? 'Chia sẻ PDF' : selection.size > 1 && sharePage !== undefined
             ? `Chia sẻ trang ${sharePage + 1}` : 'Chia sẻ ảnh'} style={styles.action} icon="share-outline"
-            disabled={!!working || (isPdf ? !fileName : sharePage === undefined)}
+            disabled={!!working || (isPdf ? !fileName || !pdfImages.length : sharePage === undefined)}
             busy={working === 'share'} onPress={() => void exportDocument('share')} />
         </View>
       </View>
     </View>
+  );
+}
+
+function PageMoveButton({ label, icon, onPress, disabled }: {
+  label: string;
+  icon: 'chevron-up' | 'chevron-down';
+  onPress: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
+      disabled={disabled} onPress={onPress} style={[styles.pageMove, disabled && styles.pageMoveDisabled]}>
+      <Ionicons name={icon} size={18} color={colors.accent} />
+    </Pressable>
   );
 }
 
@@ -250,6 +340,21 @@ const styles = StyleSheet.create({
   pages: { gap: space.sm },
   page: { width: 84, padding: space.xs, borderRadius: radius.md, borderColor: colors.border, borderWidth: 1, gap: space.xs },
   thumbnail: { height: 83, borderRadius: radius.sm, backgroundColor: colors.cameraBackground },
+  pdfRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, borderWidth: 1, borderColor: colors.border,
+    borderRadius: radius.md, paddingRight: space.xs },
+  pdfPage: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 58, padding: space.sm },
+  pdfThumbnail: { width: 34, height: 42, backgroundColor: colors.field, borderRadius: radius.sm },
+  pdfControls: { flexDirection: 'row', gap: space.xs },
+  pageMove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm,
+    backgroundColor: colors.surface },
+  pageMoveDisabled: { opacity: 0.46 },
+  toast: {
+    position: 'absolute', bottom: '100%', marginBottom: space.sm, alignSelf: 'center', zIndex: 1,
+    maxWidth: '90%', flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md,
+    backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+    elevation: 4,
+  },
+  toastText: { color: colors.text, fontSize: type.caption, flexShrink: 1 },
   pageLabel: { textAlign: 'center', fontWeight: '700', color: colors.text, fontSize: type.caption },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   action: { flexGrow: 1 },
