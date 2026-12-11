@@ -320,8 +320,8 @@ export default function App() {
           />
         ) : ocrPage !== undefined && activeDocument ? (
           <DocumentOcrScreen document={activeDocument} initialPage={ocrPage} onBack={() => setOcrPage(undefined)}
-            onRecognized={async (page, text) => {
-              upsertDocument(await saveDocumentPageText(activeDocument.id, page.name, text));
+            onRecognized={async (page, { text, engine }) => {
+              upsertDocument(await saveDocumentPageText(activeDocument.id, page.name, text, engine));
             }} />
         ) : activeDocument ? (
           <SavedDocumentScreen document={activeDocument} busy={mutating || scanning} message={message}

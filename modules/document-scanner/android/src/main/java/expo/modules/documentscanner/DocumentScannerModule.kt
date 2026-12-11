@@ -17,6 +17,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -67,11 +68,9 @@ class DocumentScannerModule : Module() {
       }
     }
 
-    AsyncFunction("recognizeDocumentText").SuspendBody<String, String> { uri ->
-      withContext(Dispatchers.IO) {
-        val context = requireNotNull(appContext.reactContext)
-        DocumentTextRecognition(scannedPageFiles(context)).recognize(uri)
-      }
+    AsyncFunction("recognizeDocumentText") { uri: String, promise: Promise ->
+      val context = requireNotNull(appContext.reactContext)
+      DocumentTextRecognition(scannedPageFiles(context)).recognize(uri, promise)
     }
 
     AsyncFunction("recognizeDocumentTextOffline") { uri: String ->

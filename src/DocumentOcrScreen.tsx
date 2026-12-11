@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { StoredDocument } from './documentLibrary';
-import { describeRecognitionError, recognizeDocumentText } from './documentText';
+import {
+  describeRecognitionError, ocrEngineLabels, recognizeDocumentText, supportsMlKitText, type RecognitionResult,
+} from './documentText';
 import { colors, radius, space, type } from './theme';
 import { ActionButton, ScreenHeader, ui } from './ui';
 
@@ -14,16 +16,17 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
   document: StoredDocument;
   initialPage: number;
   onBack: () => void;
-  onRecognized: (page: Page, text: string) => Promise<void>;
+  onRecognized: (page: Page, result: RecognitionResult) => Promise<void>;
 }) {
   const [pageIndex, setPageIndex] = useState(initialPage);
   const [progress, setProgress] = useState<{ current: number; total: number }>();
   const [notice, setNotice] = useState<{ message: string; error?: boolean }>();
-  const [unsaved, setUnsaved] = useState<Record<string, string>>({});
+  const [unsaved, setUnsaved] = useState<Record<string, RecognitionResult>>({});
   const scanning = useRef(false);
   const current = document.pages[pageIndex];
   const currentUnsaved = current ? unsaved[current.name] : undefined;
-  const currentText = currentUnsaved ?? current?.text;
+  const currentText = currentUnsaved?.text ?? current?.text;
+  const currentEngine = currentUnsaved?.engine ?? current?.ocrEngine;
   const pending = document.pages.filter(({ name, text }) => text === undefined || unsaved[name] !== undefined);
 
   useEffect(() => {
@@ -34,7 +37,7 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
     return () => listener.remove();
   }, [onBack]);
 
-  async function recognize(pages: Page[]) {
+  async function recognize(pages: Page[], mlKitOnly = false) {
     if (scanning.current || !pages.length) return;
     scanning.current = true;
     setNotice(undefined);
@@ -44,15 +47,15 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
       for (const [index, page] of pages.entries()) {
         setProgress({ current: index + 1, total: pages.length });
         const pageNumber = document.pages.findIndex(({ name }) => name === page.name) + 1;
-        let text: string;
+        let result: RecognitionResult;
         try {
-          text = unsaved[page.name] ?? (await recognizeDocumentText(page.uri)).trim();
+          result = unsaved[page.name] ?? await recognizeDocumentText(page.uri, mlKitOnly);
         } catch (error) {
           firstFailure ??= `Trang ${pageNumber}. ${describeRecognitionError(error)}`;
           continue;
         }
         try {
-          await onRecognized(page, text);
+          await onRecognized(page, result);
           completed++;
           setUnsaved((previous) => {
             if (previous[page.name] === undefined) return previous;
@@ -61,7 +64,7 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
             return next;
           });
         } catch {
-          setUnsaved((previous) => ({ ...previous, [page.name]: text }));
+          setUnsaved((previous) => ({ ...previous, [page.name]: result }));
           firstFailure ??= `Trang ${pageNumber}. Đã nhận dạng nhưng chưa lưu được văn bản (OCR-SAVE).`;
         }
       }
@@ -107,6 +110,7 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
       <ScrollView contentContainerStyle={styles.content}>
         <View style={ui.card}>
           <Text accessibilityRole="header" style={ui.heading}>Văn bản trang {pageIndex + 1}</Text>
+          {currentEngine ? <Text style={ui.body}>Nhận dạng bằng {ocrEngineLabels[currentEngine]}</Text> : null}
           {currentUnsaved !== undefined ? <Text style={styles.error}>Kết quả chưa được lưu.</Text> : null}
           {currentText ? (
             <Text selectable style={styles.recognized}>{currentText}</Text>
@@ -126,6 +130,10 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
         <ActionButton primary icon="scan-outline" label={currentUnsaved !== undefined ? 'Thử lưu văn bản'
           : current?.text !== undefined ? 'Nhận dạng lại trang' : 'Nhận dạng trang'}
           busy={!!progress} disabled={!current} onPress={() => { if (current) void recognize([current]); }} />
+        {supportsMlKitText && current && !currentUnsaved && currentEngine !== 'ml-kit' ? (
+          <ActionButton icon="scan-outline" label="Thử bằng ML Kit" disabled={!!progress}
+            onPress={() => void recognize([current], true)} />
+        ) : null}
         <View style={styles.actions}>
           {document.pages.length > 1 && pending.length ? (
             <ActionButton icon="document-text-outline" label={pending.length === document.pages.length

@@ -1,13 +1,15 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
+import type { OcrEngine } from './documentText';
+
 export const maxDocumentTitleLength = 100;
 
 export type StoredDocument = {
   id: string;
   title: string;
   updatedAt: number;
-  pages: { name: string; uri: string; text?: string }[];
+  pages: { name: string; uri: string; text?: string; ocrEngine?: OcrEngine }[];
 };
 
 type RecordRow = { id: string; title: string; pages: string; ocr: string; updated_at: number };
@@ -100,8 +102,16 @@ function storedDocument(row: RecordRow): StoredDocument {
     title: row.title,
     updatedAt: row.updated_at,
     pages: readPageNames(row).map((name) => {
-      const text = ocr[name];
-      return { name, uri: new File(folder(row.id), name).uri, text: typeof text === 'string' ? text : undefined };
+      const entry = ocr[name];
+      const page = { name, uri: new File(folder(row.id), name).uri };
+      if (typeof entry === 'string') return { ...page, text: entry };
+      if (!entry || typeof entry !== 'object' || !('text' in entry) || typeof entry.text !== 'string') return page;
+      const engine = 'engine' in entry ? entry.engine : undefined;
+      return {
+        ...page,
+        text: entry.text,
+        ocrEngine: engine === 'ml-kit' || engine === 'tesseract' || engine === 'vision' ? engine : undefined,
+      };
     }),
   };
 }
@@ -143,7 +153,7 @@ async function copyPages(target: Directory, batch: string, sources: string[]) {
 function toRow(id: string, title: string, names: string[], previousPages: StoredDocument['pages'] = []): RecordRow {
   const included = new Set(names);
   const texts = Object.fromEntries(previousPages.filter(({ name, text }) => included.has(name) && text !== undefined)
-    .map(({ name, text }) => [name, text]));
+    .map(({ name, text, ocrEngine }) => [name, ocrEngine ? { text, engine: ocrEngine } : text]));
   return { id, title, pages: JSON.stringify(names), ocr: JSON.stringify(texts), updated_at: Date.now() };
 }
 
@@ -233,11 +243,11 @@ export function removeDocumentPage(id: string, name: string) {
   });
 }
 
-export function saveDocumentPageText(id: string, name: string, text: string) {
+export function saveDocumentPageText(id: string, name: string, text: string, ocrEngine?: OcrEngine) {
   return withLibrary(async (db) => {
     const document = await requireDocument(db, id);
     if (!document.pages.some((page) => page.name === name)) throw new Error('Page was removed');
-    const pages = document.pages.map((page) => page.name === name ? { ...page, text: text.trim() } : page);
+    const pages = document.pages.map((page) => page.name === name ? { ...page, text: text.trim(), ocrEngine } : page);
     return update(db, toRow(id, document.title, pages.map((page) => page.name), pages));
   });
 }

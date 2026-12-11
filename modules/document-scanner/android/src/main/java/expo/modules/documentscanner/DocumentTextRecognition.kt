@@ -8,42 +8,72 @@ import android.util.Log
 import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
-import kotlinx.coroutines.CancellationException
 import java.io.IOException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlin.coroutines.suspendCoroutine
 
 internal class DocumentTextRecognition(private val pages: ScannedPageFiles) {
-  suspend fun recognize(source: String): String {
-    val bitmap = decodeSource(source)
+  fun recognize(source: String, promise: Promise) {
+    val bitmap = try {
+      decodeSource(source)
+    } catch (error: CodedException) {
+      promise.reject(error)
+      return
+    }
+
+    val recognizer = try {
+      TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    } catch (error: LinkageError) {
+      bitmap.recycle()
+      promise.reject(mlKitFailure("INIT", error))
+      return
+    } catch (error: Exception) {
+      bitmap.recycle()
+      promise.reject(mlKitFailure("INIT", error))
+      return
+    }
 
     try {
-      val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-      try {
-        // ML Kit keeps using the bitmap until its task finishes, even if the screen goes away.
-        return suspendCoroutine { continuation ->
-          recognizer.process(InputImage.fromBitmap(bitmap, 0)).addOnCompleteListener { task ->
-            if (task.isSuccessful) continuation.resume(task.result.text)
-            else continuation.resumeWithException(task.exception ?: IOException("OCR task was canceled"))
-          }
+      // Keep the bitmap alive until Google's task finishes.
+      recognizer.process(InputImage.fromBitmap(bitmap, 0)).addOnCompleteListener { task ->
+        release(recognizer, bitmap)
+        if (task.isSuccessful) {
+          promise.resolve(task.result.text)
+        } else {
+          val cause = task.exception ?: IOException("ML Kit text recognition was canceled")
+          promise.reject(mlKitFailure("PROCESS", cause))
         }
-      } finally {
-        recognizer.close()
       }
-    } catch (error: CancellationException) {
-      throw error
-    } catch (error: MlKitException) {
-      throw failure("ERR_OCR_ENGINE_${error.errorCode}", error)
     } catch (error: LinkageError) {
-      throw failure("ERR_OCR_ENGINE_LINKAGE", error)
+      release(recognizer, bitmap)
+      promise.reject(mlKitFailure("PROCESS", error))
     } catch (error: Exception) {
-      throw failure("ERR_OCR_ENGINE", error)
+      release(recognizer, bitmap)
+      promise.reject(mlKitFailure("PROCESS", error))
+    }
+  }
+
+  private fun release(recognizer: TextRecognizer, bitmap: Bitmap) {
+    try {
+      recognizer.close()
+    } catch (error: LinkageError) {
+      Log.w(TAG, "ML Kit recognizer cleanup failed", error)
+    } catch (error: Exception) {
+      Log.w(TAG, "ML Kit recognizer cleanup failed", error)
     } finally {
       bitmap.recycle()
     }
+  }
+
+  private fun mlKitFailure(stage: String, error: Throwable): CodedException {
+    val code = when (error) {
+      is LinkageError -> "ERR_OCR_MLKIT_${stage}_LINKAGE"
+      is MlKitException -> "ERR_OCR_MLKIT_${stage}_${error.errorCode}"
+      else -> "ERR_OCR_MLKIT_$stage"
+    }
+    return failure(code, error)
   }
 
   fun decodeSource(source: String): Bitmap = try {

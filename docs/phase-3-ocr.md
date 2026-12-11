@@ -9,6 +9,7 @@
 ## Nghiệm thu
 
 - Mở một tài liệu có chữ Việt in rõ, bật chế độ máy bay và chọn **Nhận dạng chữ**. Thử nhận dạng một trang, sao chép kết quả rồi nhận dạng các trang còn lại.
+- Trên Android, chọn **Thử bằng ML Kit** rồi kiểm tra dòng **Nhận dạng bằng Google ML Kit**. Nút này chạy mô hình Latin đã đóng gói trong APK và hiển thị lỗi ML Kit nếu lần thử thất bại. Kết quả đã lưu của trang vẫn có thể đọc được sau lần thử thất bại.
 - Dùng một trang trắng và một trang tay viết để kiểm tra trạng thái không tìm thấy chữ hoặc độ chính xác thấp. Thử nhận dạng lại một trang.
 - Thoát ứng dụng và mở lại. Tìm bằng cụm từ chỉ xuất hiện trong nội dung, thử tìm có dấu và không dấu.
 - Đổi thứ tự trang và xác nhận văn bản vẫn đi theo đúng ảnh. Xóa một trang rồi kiểm tra nội dung của trang đó không còn xuất hiện khi tìm kiếm.
@@ -16,6 +17,6 @@
 
 PDF có lớp văn bản tìm kiếm được là bước tiếp theo. Giai đoạn này lưu kết quả OCR trong thư viện của ứng dụng.
 
-Nếu nhận dạng thất bại, kiểm tra mã hiện ở trang lỗi. `OCR-IMAGE` là lỗi đọc ảnh, `OCR-ENGINE` hoặc mã số là lỗi bộ nhận dạng, và `OCR-SAVE` là đã có văn bản nhưng lưu chưa thành công. Với lỗi lưu, có thể sao chép văn bản hoặc bấm **Thử lưu văn bản** khi vẫn ở màn nhận dạng.
+Nếu nhận dạng thất bại, kiểm tra mã hiện ở trang lỗi. `OCR-IMAGE` là lỗi đọc ảnh. `OCR-MLKIT-BRIDGE`, `OCR-MLKIT-INIT` và `OCR-MLKIT-PROCESS` lần lượt cho biết lỗi khi gọi mô-đun Android, khi lấy bộ nhận dạng và khi xử lý ảnh. Mã cũng có thể kèm trạng thái do ML Kit trả về. `OCR-SAVE` là đã có văn bản nhưng lưu chưa thành công. Với lỗi lưu, có thể sao chép văn bản hoặc bấm **Thử lưu văn bản** khi vẫn ở màn nhận dạng.
 
 Bộ dự phòng Android dùng Tesseract4Android 4.9.0 và mô hình tiếng Việt, tiếng Anh từ [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0). Giấy phép của mô hình được đóng gói cùng tài sản. Mã `OCR-FALLBACK` hoặc `OCR-FALLBACK-LINKAGE` nghĩa là bộ dự phòng cũng gặp lỗi.
