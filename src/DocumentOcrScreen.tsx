@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { StoredDocument } from './documentLibrary';
-import { recognizeDocumentText } from './documentText';
+import { describeRecognitionError, recognizeDocumentText } from './documentText';
 import { colors, radius, space, type } from './theme';
 import { ActionButton, ScreenHeader, ui } from './ui';
 
@@ -19,9 +19,12 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
   const [pageIndex, setPageIndex] = useState(initialPage);
   const [progress, setProgress] = useState<{ current: number; total: number }>();
   const [notice, setNotice] = useState<{ message: string; error?: boolean }>();
+  const [unsaved, setUnsaved] = useState<Record<string, string>>({});
   const scanning = useRef(false);
   const current = document.pages[pageIndex];
-  const pending = document.pages.filter(({ text }) => text === undefined);
+  const currentUnsaved = current ? unsaved[current.name] : undefined;
+  const currentText = currentUnsaved ?? current?.text;
+  const pending = document.pages.filter(({ name, text }) => text === undefined || unsaved[name] !== undefined);
 
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -36,22 +39,37 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
     scanning.current = true;
     setNotice(undefined);
     let completed = 0;
+    let firstFailure: string | undefined;
     try {
       for (const [index, page] of pages.entries()) {
         setProgress({ current: index + 1, total: pages.length });
+        const pageNumber = document.pages.findIndex(({ name }) => name === page.name) + 1;
+        let text: string;
         try {
-          const text = await recognizeDocumentText(page.uri);
+          text = unsaved[page.name] ?? (await recognizeDocumentText(page.uri)).trim();
+        } catch (error) {
+          firstFailure ??= `Trang ${pageNumber}. ${describeRecognitionError(error)}`;
+          continue;
+        }
+        try {
           await onRecognized(page, text);
           completed++;
+          setUnsaved((previous) => {
+            if (previous[page.name] === undefined) return previous;
+            const next = { ...previous };
+            delete next[page.name];
+            return next;
+          });
         } catch {
-          // A failed page can be retried without discarding results from the other pages.
+          setUnsaved((previous) => ({ ...previous, [page.name]: text }));
+          firstFailure ??= `Trang ${pageNumber}. Đã nhận dạng nhưng chưa lưu được văn bản (OCR-SAVE).`;
         }
       }
-      if (completed === pages.length) {
-        setNotice({ message: `Đã xử lý ${completed} trang.` });
-      } else {
-        setNotice({ message: `Đã xử lý ${completed}/${pages.length} trang. Hãy thử lại với trang gặp lỗi.`, error: true });
-      }
+      const summary = completed === pages.length ? `Đã xử lý ${completed} trang.`
+        : `Đã lưu kết quả cho ${completed}/${pages.length} trang.`;
+      setNotice(firstFailure
+        ? { message: pages.length === 1 ? firstFailure : `${summary}\n${firstFailure}`, error: true }
+        : { message: summary });
     } finally {
       scanning.current = false;
       setProgress(undefined);
@@ -89,11 +107,12 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
       <ScrollView contentContainerStyle={styles.content}>
         <View style={ui.card}>
           <Text accessibilityRole="header" style={ui.heading}>Văn bản trang {pageIndex + 1}</Text>
-          {current?.text ? (
-            <Text selectable style={styles.recognized}>{current.text}</Text>
+          {currentUnsaved !== undefined ? <Text style={styles.error}>Kết quả chưa được lưu.</Text> : null}
+          {currentText ? (
+            <Text selectable style={styles.recognized}>{currentText}</Text>
           ) : (
             <Text style={ui.body}>
-              {current?.text === '' ? 'Không tìm thấy văn bản trên trang này.' : 'Trang này chưa được nhận dạng.'}
+              {currentText === '' ? 'Không tìm thấy văn bản trên trang này.' : 'Trang này chưa được nhận dạng.'}
             </Text>
           )}
         </View>
@@ -104,7 +123,8 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
         {progress ? (
           <Text accessibilityLiveRegion="polite" style={ui.body}>Đang nhận dạng {progress.current}/{progress.total} trang…</Text>
         ) : null}
-        <ActionButton primary icon="scan-outline" label={current?.text !== undefined ? 'Nhận dạng lại trang' : 'Nhận dạng trang'}
+        <ActionButton primary icon="scan-outline" label={currentUnsaved !== undefined ? 'Thử lưu văn bản'
+          : current?.text !== undefined ? 'Nhận dạng lại trang' : 'Nhận dạng trang'}
           busy={!!progress} disabled={!current} onPress={() => { if (current) void recognize([current]); }} />
         <View style={styles.actions}>
           {document.pages.length > 1 && pending.length ? (
@@ -112,9 +132,9 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
               ? 'Nhận dạng tất cả' : 'Nhận dạng trang còn lại'} style={styles.action} disabled={!!progress}
               onPress={() => void recognize(pending)} />
           ) : null}
-          {current?.text ? (
+          {currentText ? (
             <ActionButton icon="copy-outline" label="Sao chép văn bản" style={styles.action} disabled={!!progress}
-              onPress={() => { if (current.text) void copyText(current.text); }} />
+              onPress={() => void copyText(currentText)} />
           ) : null}
         </View>
       </View>

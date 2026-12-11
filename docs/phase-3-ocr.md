@@ -15,3 +15,5 @@
 - Cài bản cập nhật đè lên phiên bản 0.4 có tài liệu đã lưu. Kiểm tra tài liệu cũ vẫn mở được, sau đó nhận dạng thêm.
 
 PDF có lớp văn bản tìm kiếm được là bước tiếp theo. Giai đoạn này lưu kết quả OCR trong thư viện của ứng dụng.
+
+Nếu nhận dạng thất bại, kiểm tra mã hiện ở trang lỗi. `OCR-IMAGE` là lỗi đọc ảnh, `OCR-ENGINE` hoặc mã số là lỗi bộ nhận dạng, và `OCR-SAVE` là đã có văn bản nhưng lưu chưa thành công. Với lỗi lưu, có thể sao chép văn bản hoặc bấm **Thử lưu văn bản** khi vẫn ở màn nhận dạng.

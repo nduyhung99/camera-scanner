@@ -37,6 +37,18 @@ internal fun validDocumentCorners(corners: List<Double>): Boolean {
   }
 }
 
+internal fun orientationMatrix(orientation: Int): Matrix = Matrix().apply {
+  when (orientation) {
+    ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> setScale(-1f, 1f)
+    ExifInterface.ORIENTATION_ROTATE_180 -> setRotate(180f)
+    ExifInterface.ORIENTATION_FLIP_VERTICAL -> setScale(1f, -1f)
+    ExifInterface.ORIENTATION_TRANSPOSE -> { setRotate(90f); postScale(-1f, 1f) }
+    ExifInterface.ORIENTATION_ROTATE_90 -> setRotate(90f)
+    ExifInterface.ORIENTATION_TRANSVERSE -> { setRotate(-90f); postScale(-1f, 1f) }
+    ExifInterface.ORIENTATION_ROTATE_270 -> setRotate(-90f)
+  }
+}
+
 internal class DocumentPhotoProcessor(cacheDirectory: File) {
   private val cache = cacheDirectory.canonicalFile
 
@@ -238,19 +250,6 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
     } catch (error: Exception) {
       file.delete()
       throw error
-    }
-  }
-
-
-  private fun orientationMatrix(orientation: Int): Matrix = Matrix().apply {
-    when (orientation) {
-      ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> setScale(-1f, 1f)
-      ExifInterface.ORIENTATION_ROTATE_180 -> setRotate(180f)
-      ExifInterface.ORIENTATION_FLIP_VERTICAL -> setScale(1f, -1f)
-      ExifInterface.ORIENTATION_TRANSPOSE -> { setRotate(90f); postScale(-1f, 1f) }
-      ExifInterface.ORIENTATION_ROTATE_90 -> setRotate(90f)
-      ExifInterface.ORIENTATION_TRANSVERSE -> { setRotate(-90f); postScale(-1f, 1f) }
-      ExifInterface.ORIENTATION_ROTATE_270 -> setRotate(-90f)
     }
   }
 
