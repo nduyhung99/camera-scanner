@@ -2,7 +2,7 @@
 
 ## Kế hoạch
 
-1. **Nhận dạng trên thiết bị.** Dùng mô hình Latin đóng gói của ML Kit trên Android. Trên iOS dùng Vision ở chế độ chính xác và ưu tiên tiếng Việt khi hệ điều hành có hỗ trợ. Người dùng chủ động bắt đầu nhận dạng từ tài liệu đã lưu.
+1. **Nhận dạng trên thiết bị.** Android dùng mô hình Latin đóng gói của ML Kit và tự chuyển sang Tesseract ngoại tuyến khi ML Kit gặp lỗi. Trên iOS dùng Vision ở chế độ chính xác và ưu tiên tiếng Việt khi hệ điều hành có hỗ trợ. Người dùng chủ động bắt đầu nhận dạng từ tài liệu đã lưu.
 2. **Xem, sao chép và lưu.** Nhận dạng một trang hoặc toàn bộ các trang chưa xử lý. Hiển thị văn bản theo từng trang để đọc hoặc sao chép. Lưu kết quả trong SQLite theo mã trang để đổi thứ tự trang vẫn giữ đúng văn bản, và xóa trang sẽ xóa kết quả tương ứng.
 3. **Tìm theo nội dung.** Tìm từ tab **Tài liệu** theo tên hoặc văn bản đã nhận dạng. Hỗ trợ truy vấn tiếng Việt có dấu và không dấu, kể cả cụm từ qua chỗ xuống dòng trong một trang.
 
@@ -17,3 +17,5 @@
 PDF có lớp văn bản tìm kiếm được là bước tiếp theo. Giai đoạn này lưu kết quả OCR trong thư viện của ứng dụng.
 
 Nếu nhận dạng thất bại, kiểm tra mã hiện ở trang lỗi. `OCR-IMAGE` là lỗi đọc ảnh, `OCR-ENGINE` hoặc mã số là lỗi bộ nhận dạng, và `OCR-SAVE` là đã có văn bản nhưng lưu chưa thành công. Với lỗi lưu, có thể sao chép văn bản hoặc bấm **Thử lưu văn bản** khi vẫn ở màn nhận dạng.
+
+Bộ dự phòng Android dùng Tesseract4Android 4.9.0 và mô hình tiếng Việt, tiếng Anh từ [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0). Giấy phép của mô hình được đóng gói cùng tài sản. Mã `OCR-FALLBACK` hoặc `OCR-FALLBACK-LINKAGE` nghĩa là bộ dự phòng cũng gặp lỗi.

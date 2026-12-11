@@ -18,11 +18,7 @@ import kotlin.coroutines.suspendCoroutine
 
 internal class DocumentTextRecognition(private val pages: ScannedPageFiles) {
   suspend fun recognize(source: String): String {
-    val bitmap = try {
-      decodePage(Uri.parse(source))
-    } catch (error: Exception) {
-      throw failure("ERR_OCR_IMAGE", error)
-    }
+    val bitmap = decodeSource(source)
 
     try {
       val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -48,6 +44,12 @@ internal class DocumentTextRecognition(private val pages: ScannedPageFiles) {
     } finally {
       bitmap.recycle()
     }
+  }
+
+  fun decodeSource(source: String): Bitmap = try {
+    decodePage(Uri.parse(source))
+  } catch (error: Exception) {
+    throw failure("ERR_OCR_IMAGE", error)
   }
 
   private fun decodePage(uri: Uri): Bitmap {

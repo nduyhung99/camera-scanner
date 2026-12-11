@@ -74,6 +74,16 @@ class DocumentScannerModule : Module() {
       }
     }
 
+    AsyncFunction("recognizeDocumentTextOffline") { uri: String ->
+      val context = requireNotNull(appContext.reactContext)
+      val bitmap = DocumentTextRecognition(scannedPageFiles(context)).decodeSource(uri)
+      try {
+        OfflineTextRecognition(context.applicationContext).recognize(bitmap)
+      } finally {
+        bitmap.recycle()
+      }
+    }
+
     AsyncFunction("saveDocumentPdf").SuspendBody<Boolean, String, String> { uri, name ->
       val result = withContext(Dispatchers.Main.immediate) {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {

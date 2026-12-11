@@ -2,7 +2,7 @@
   "expo": {
     "name": "Camera Scanner",
     "slug": "camera-scanner",
-    "version": "0.5.1",
+    "version": "0.5.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "ios": {
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "com.nduyhung99.camerascanner",
-      "versionCode": 24,
+      "versionCode": 25,
       "permissions": ["android.permission.CAMERA"],
       "blockedPermissions": ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"],
       "adaptiveIcon": {
@@ -41,6 +41,7 @@
         "expo-build-properties",
         {
           "android": {
+            "extraMavenRepos": ["https://jitpack.io"],
             "packagingOptions": {
               "pickFirst": ["**/libc++_shared.so"]
             }
