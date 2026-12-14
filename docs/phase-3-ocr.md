@@ -15,7 +15,7 @@
 - Đổi thứ tự trang và xác nhận văn bản vẫn đi theo đúng ảnh. Xóa một trang rồi kiểm tra nội dung của trang đó không còn xuất hiện khi tìm kiếm.
 - Cài bản cập nhật đè lên phiên bản 0.4 có tài liệu đã lưu. Kiểm tra tài liệu cũ vẫn mở được, sau đó nhận dạng thêm.
 
-PDF có lớp văn bản tìm kiếm được là bước tiếp theo. Giai đoạn này lưu kết quả OCR trong thư viện của ứng dụng.
+Giai đoạn này lưu kết quả OCR trong thư viện của ứng dụng. [Giai đoạn 4 bổ sung PDF có thể tìm kiếm](phase-4-searchable-pdf.md).
 
 Nếu nhận dạng thất bại, kiểm tra mã hiện ở trang lỗi. `OCR-IMAGE` là lỗi đọc ảnh. `OCR-MLKIT-BRIDGE`, `OCR-MLKIT-INIT` và `OCR-MLKIT-PROCESS` lần lượt cho biết lỗi khi gọi mô-đun Android, khi lấy bộ nhận dạng và khi xử lý ảnh. Mã cũng có thể kèm trạng thái do ML Kit trả về. `OCR-SAVE` là đã có văn bản nhưng lưu chưa thành công. Với lỗi lưu, có thể sao chép văn bản hoặc bấm **Thử lưu văn bản** khi vẫn ở màn nhận dạng.
 

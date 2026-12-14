@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Image, Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { createDocumentPdf, pdfFileName, prepareDocumentJpeg, saveDocumentPdf } from './documentOutput';
+import { describeRecognitionError, recognizeDocumentText } from './documentText';
 import { galleryFileName, saveGalleryJpeg } from './galleryExport';
 import { useAppearance, useStyles } from './AppearanceProvider';
 import { radius, space, type, type Colors } from './theme';
@@ -19,7 +20,12 @@ const formats = [
   { value: 'pdf', label: 'PDF', icon: 'document-text-outline', hint: 'Gộp các trang đã chọn' },
 ] as const;
 
-export default function ExportScreen({ images, onBack, documentName }: { images: string[]; onBack: () => void; documentName?: string }) {
+export default function ExportScreen({ images, pageTexts, onBack, documentName }: {
+  images: string[];
+  pageTexts?: (string | undefined)[];
+  onBack: () => void;
+  documentName?: string;
+}) {
   const { t, colors } = useAppearance();
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
@@ -35,16 +41,20 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
   const [multiple, setMultiple] = useState(false);
   const [selection, setSelection] = useState(() => new Set(images.length ? [0] : []));
   const [pdfPages, setPdfPages] = useState<PdfPage[]>(() => images.map((_, index) => ({ index, included: true })));
+  const [searchable, setSearchable] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState<{ current: number; total: number }>();
   const [toast, setToast] = useState<{ message: string; partial?: boolean }>();
   const [working, setWorking] = useState<ExportAction>();
   const [notice, setNotice] = useState<{ message: string; error?: boolean; settings?: boolean }>();
   const exporting = useRef(false);
   const pdf = useRef<{ key: string; uri: string } | null>(null);
+  const exportTexts = useRef(new Map<number, string>());
   const jpegs = useRef(new Map<string, string>());
   const fileName = pdfFileName(name);
   const isPdf = format === 'pdf';
   const allPages = images.map((_, index) => index);
-  const pdfImages = pdfPages.filter(({ included }) => included).map(({ index }) => images[index]!);
+  const pdfSelection = pdfPages.filter(({ included }) => included);
+  const pdfImages = pdfSelection.map(({ index }) => images[index]!);
   const sharePage = Array.from(selection).at(-1);
   const destination = Platform.OS === 'android' ? 'DCIM/Camera Scanner' : t('thư viện Ảnh');
 
@@ -110,6 +120,29 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
     return uri;
   }
 
+  async function collectPdfText() {
+    const missing = pdfSelection.filter(({ index }) => pageTexts?.[index] === undefined && !exportTexts.current.has(index));
+    for (const [position, { index }] of missing.entries()) {
+      setOcrProgress({ current: position + 1, total: missing.length });
+      try {
+        const { text } = await recognizeDocumentText(images[index]!);
+        exportTexts.current.set(index, text);
+      } catch (error) {
+        setNotice({
+          message: t('Không thể tạo lớp chữ cho trang {0}. {1}', index + 1, describeRecognitionError(error, t)),
+          error: true,
+        });
+        return;
+      }
+    }
+    const texts = pdfSelection.map(({ index }) => pageTexts?.[index] ?? exportTexts.current.get(index) ?? '');
+    if (texts.every((text) => !text.trim())) {
+      setNotice({ message: t('Không tìm thấy chữ trong các trang đã chọn. Bạn có thể tắt lớp chữ để xuất PDF ảnh.'), error: true });
+      return;
+    }
+    return texts;
+  }
+
   async function exportDocument(action: ExportAction) {
     if (exporting.current || (isPdf ? !fileName || !pdfImages.length : action !== 'save-all' && !selection.size)) return;
     exporting.current = true;
@@ -123,9 +156,12 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
         return;
       }
       if (isPdf && fileName) {
+        const texts = searchable ? await collectPdfText() : undefined;
+        setOcrProgress(undefined);
+        if (searchable && !texts) return;
         const existing = pdf.current;
-        const key = JSON.stringify([fileName, pdfImages]);
-        const uri = existing?.key === key ? existing.uri : await createDocumentPdf(pdfImages, fileName);
+        const key = JSON.stringify([fileName, pdfImages, texts]);
+        const uri = existing?.key === key ? existing.uri : await createDocumentPdf(pdfImages, fileName, texts);
         pdf.current = { key, uri };
         if (action === 'save') {
           const saved = await saveDocumentPdf(uri, fileName);
@@ -178,6 +214,7 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
       });
     } finally {
       exporting.current = false;
+      setOcrProgress(undefined);
       setWorking(undefined);
     }
   }
@@ -216,6 +253,16 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
               <Text style={ui.body} accessibilityLiveRegion="polite">
                 {pdfImages.length ? t('Khổ A4 · {0}/{1} trang đã chọn', pdfImages.length, images.length) : t('Chọn ít nhất một trang để xuất PDF.')}
               </Text>
+              <Pressable accessibilityRole="checkbox" aria-checked={searchable} disabled={!!working}
+                accessibilityLabel={t('PDF có thể tìm kiếm')} accessibilityHint={t('Thêm lớp chữ OCR để tìm và sao chép trong PDF.')}
+                onPress={() => { setSearchable((enabled) => !enabled); setNotice(undefined); }}
+                style={[styles.searchable, searchable && styles.selected]}>
+                <Ionicons name={searchable ? 'checkbox' : 'square-outline'} size={22} color={colors.accent} />
+                <View style={styles.searchableText}>
+                  <Text style={styles.label}>{t('PDF có thể tìm kiếm')}</Text>
+                  <Text style={ui.body}>{t('Thêm lớp chữ OCR để tìm và sao chép trong PDF.')}</Text>
+                </View>
+              </Pressable>
             </View>
             <View style={ui.card}>
               <Text accessibilityRole="header" style={styles.label}>{t('Trang trong PDF')}</Text>
@@ -285,6 +332,11 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
         ) : null}
       </ScrollView>
       <View style={ui.footer}>
+        {ocrProgress ? (
+          <Text accessibilityLiveRegion="polite" style={ui.body}>
+            {t('Đang nhận dạng {0}/{1} trang…', ocrProgress.current, ocrProgress.total)}
+          </Text>
+        ) : null}
         {toast ? (
           <View pointerEvents="none" style={styles.toast}>
             <Ionicons name={toast.partial ? 'information-circle' : 'checkmark-circle'} size={19} color={colors.accent} />
@@ -350,6 +402,11 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     borderRadius: radius.md, paddingRight: space.xs },
   pdfPage: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 58, padding: space.sm },
   pdfThumbnail: { width: 34, height: 42, backgroundColor: colors.field, borderRadius: radius.sm },
+  searchable: {
+    flexDirection: 'row', alignItems: 'center', padding: space.md, gap: space.sm, minHeight: 48,
+    borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+  },
+  searchableText: { flex: 1, gap: space.xs },
   pdfControls: { flexDirection: 'row', gap: space.xs },
   pageMove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm,
     backgroundColor: colors.surface },

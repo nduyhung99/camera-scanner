@@ -54,6 +54,10 @@ class DocumentScannerModule : Module() {
       pdfProcessor().create(images, name)
     }
 
+    AsyncFunction("createSearchableDocumentPdf") { images: List<String>, name: String, texts: List<String> ->
+      pdfProcessor().create(images, name, texts)
+    }
+
     AsyncFunction("prepareDocumentJpeg").SuspendBody<String, String> { uri ->
       withContext(Dispatchers.IO) {
         val context = requireNotNull(appContext.reactContext)

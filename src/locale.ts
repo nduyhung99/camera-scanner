@@ -220,6 +220,10 @@ const english = {
   "Tím": "Purple",
   "Cam": "Orange",
   "Đỏ": "Red",
+  "PDF có thể tìm kiếm": "Searchable PDF",
+  "Thêm lớp chữ OCR để tìm và sao chép trong PDF.": "Add OCR text that you can find and copy in the PDF.",
+  "Không thể tạo lớp chữ cho trang {0}. {1}": "Could not add text to page {0}. {1}",
+  "Không tìm thấy chữ trong các trang đã chọn. Bạn có thể tắt lớp chữ để xuất PDF ảnh.": "No text was found in the selected pages. Turn off Searchable PDF to export the images.",
 } as const;
 
 export type Language = 'vi' | 'en';
