@@ -52,8 +52,13 @@ function cross(a: Point, b: Point, c: Point) {
 
 type NativeDocumentCrop = {
   prepareDocumentPhoto(uri: string): Promise<DocumentPhoto>;
+  normalizeDocumentPhoto(uri: string, degrees: number): Promise<string>;
   cropDocumentPhoto(uri: string, corners: number[]): Promise<string>;
 };
+
+export function normalizeDocumentPhoto(uri: string, degrees: -90 | 0 | 90 = 0) {
+  return requireNativeModule<NativeDocumentCrop>('CameraDocumentScanner').normalizeDocumentPhoto(uri, degrees);
+}
 
 export function prepareDocumentPhoto(uri: string) {
   return requireNativeModule<NativeDocumentCrop>('CameraDocumentScanner').prepareDocumentPhoto(uri);

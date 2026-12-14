@@ -38,6 +38,10 @@ class DocumentScannerModule : Module() {
       photoProcessor().prepare(uri)
     }
 
+    AsyncFunction("normalizeDocumentPhoto") { uri: String, degrees: Int ->
+      photoProcessor().normalize(uri, degrees)
+    }
+
     AsyncFunction("cropDocumentPhoto") { uri: String, corners: List<Double> ->
       photoProcessor().crop(uri, corners)
     }
@@ -191,7 +195,9 @@ class DocumentScannerModule : Module() {
     requireNotNull(appContext.reactContext)
   )
 
-  private fun photoProcessor() = DocumentPhotoProcessor(appContext.cacheDirectory)
+  private fun photoProcessor() = DocumentPhotoProcessor(
+    appContext.cacheDirectory, scannedPageFiles(requireNotNull(appContext.reactContext))
+  )
 
   private fun recognizeOffline(uri: String, includeLayout: Boolean = false): String {
     val context = requireNotNull(appContext.reactContext)

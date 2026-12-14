@@ -4,12 +4,13 @@ import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import type { OcrEngine } from './documentText';
 
 export const maxDocumentTitleLength = 100;
+export type PageInput = string | { uri: string; baseUri: string };
 
 export type StoredDocument = {
   id: string;
   title: string;
   updatedAt: number;
-  pages: { name: string; uri: string; text?: string; ocrEngine?: OcrEngine }[];
+  pages: { name: string; uri: string; baseUri?: string; text?: string; ocrEngine?: OcrEngine }[];
 };
 
 type RecordRow = { id: string; title: string; pages: string; ocr: string; updated_at: number };
@@ -17,6 +18,7 @@ type RecordRow = { id: string; title: string; pages: string; ocr: string; update
 const folderName = 'scanned-documents';
 const documentId = /^[a-f0-9]{32}$/;
 const pageName = /^[a-f0-9]{32}-\d+\.jpg$/;
+const baseName = (name: string) => name.replace(/\.jpg$/, '.base.jpg');
 const root = () => new Directory(Paths.document, folderName);
 const folder = (id: string) => new Directory(root(), id);
 
@@ -63,7 +65,7 @@ async function initialize() {
 
 async function removeOrphanedPhotos(db: SQLiteDatabase) {
   const rows = await db.getAllAsync<RecordRow>('SELECT * FROM documents');
-  const referenced = new Map(rows.map((row) => [row.id, new Set(readPageNames(row))]));
+  const referenced = new Map(rows.map((row) => [row.id, new Set(readPageNames(row).flatMap((name) => [name, baseName(name)]))]));
   for (const entry of root().list()) {
     if (!(entry instanceof Directory) || !documentId.test(entry.name)) continue;
     const pages = referenced.get(entry.name);
@@ -72,7 +74,8 @@ async function removeOrphanedPhotos(db: SQLiteDatabase) {
       continue;
     }
     for (const child of entry.list()) {
-      if (child instanceof File && pageName.test(child.name) && !pages.has(child.name)) discard(child);
+      if (child instanceof File && pageName.test(child.name.replace(/\.base\.jpg$/, '.jpg')) &&
+        !pages.has(child.name)) discard(child);
     }
   }
 }
@@ -83,6 +86,11 @@ function discard(entry: File | Directory) {
   } catch {
     // If the OS could not delete a file now, the next library startup retries.
   }
+}
+
+function discardPage(directory: Directory, name: string) {
+  discard(new File(directory, name));
+  discard(new File(directory, baseName(name)));
 }
 
 function readPageNames(row: RecordRow): string[] {
@@ -103,7 +111,9 @@ function storedDocument(row: RecordRow): StoredDocument {
     updatedAt: row.updated_at,
     pages: readPageNames(row).map((name) => {
       const entry = ocr[name];
-      const page = { name, uri: new File(folder(row.id), name).uri };
+      const directory = folder(row.id);
+      const base = new File(directory, baseName(name));
+      const page = { name, uri: new File(directory, name).uri, baseUri: base.exists ? base.uri : undefined };
       if (typeof entry === 'string') return { ...page, text: entry };
       if (!entry || typeof entry !== 'object' || !('text' in entry) || typeof entry.text !== 'string') return page;
       const engine = 'engine' in entry ? entry.engine : undefined;
@@ -134,18 +144,23 @@ async function nextId(db: SQLiteDatabase) {
   return row.id;
 }
 
-async function copyPages(target: Directory, batch: string, sources: string[]) {
+async function copyPages(target: Directory, batch: string, sources: PageInput[]) {
   if (!sources.length) throw new Error('A document needs at least one page');
   const files = sources.map((_, index) => new File(target, `${batch}-${index + 1}.jpg`));
   try {
     for (const [index, source] of sources.entries()) {
       const destination = files[index]!;
-      await new File(source).copy(destination);
+      await new File(typeof source === 'string' ? source : source.uri).copy(destination);
       if (!destination.size) throw new Error('The image is empty');
+      if (typeof source !== 'string' && source.uri !== source.baseUri) {
+        const base = new File(target, baseName(destination.name));
+        await new File(source.baseUri).copy(base);
+        if (!base.size) throw new Error('The original image is empty');
+      }
     }
     return files;
   } catch (error) {
-    files.forEach(discard);
+    files.forEach(({ name }) => discardPage(target, name));
     throw error;
   }
 }
@@ -173,7 +188,7 @@ export function listDocuments() {
   ).map(storedDocument));
 }
 
-export function saveNewDocument(input: string, sources: string[]) {
+export function saveNewDocument(input: string, sources: PageInput[]) {
   return withLibrary(async (db) => {
     const title = validatedTitle(input);
     const id = await nextId(db);
@@ -193,18 +208,39 @@ export function saveNewDocument(input: string, sources: string[]) {
   });
 }
 
-export function appendDocumentPages(id: string, sources: string[]) {
+export function appendDocumentPages(id: string, sources: PageInput[]) {
   return withLibrary(async (db) => {
     const document = await requireDocument(db, id);
-    const files = await copyPages(folder(id), await nextId(db), sources);
+    const directory = folder(id);
+    const files = await copyPages(directory, await nextId(db), sources);
     try {
       return await update(db, toRow(id, document.title, [
         ...document.pages.map(({ name }) => name), ...files.map((file) => file.name),
       ], document.pages));
     } catch (error) {
-      files.forEach(discard);
+      files.forEach(({ name }) => discardPage(directory, name));
       throw error;
     }
+  });
+}
+
+export function replaceDocumentPage(id: string, name: string, source: PageInput) {
+  return withLibrary(async (db) => {
+    const document = await requireDocument(db, id);
+    if (!document.pages.some((page) => page.name === name)) throw new Error('Page was removed');
+    const directory = folder(id);
+    const [replacement] = await copyPages(directory, await nextId(db), [source]);
+    if (!replacement) throw new Error('Replacement page was not copied');
+    const names = document.pages.map((page) => page.name === name ? replacement.name : page.name);
+    let updated: StoredDocument;
+    try {
+      updated = await update(db, toRow(id, document.title, names, document.pages));
+    } catch (error) {
+      discardPage(directory, replacement.name);
+      throw error;
+    }
+    discardPage(directory, name);
+    return { document: updated, page: { name: replacement.name, uri: replacement.uri } };
   });
 }
 
@@ -238,7 +274,7 @@ export function removeDocumentPage(id: string, name: string) {
     if (!remaining.length) throw new Error('A document needs at least one page');
 
     const updated = await update(db, toRow(id, document.title, remaining.map((page) => page.name), remaining));
-    discard(new File(folder(id), name));
+    discardPage(folder(id), name);
     return updated;
   });
 }

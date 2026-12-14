@@ -6,7 +6,7 @@ import { radius, space, type, type Colors } from './theme';
 import { ActionButton, ScreenHeader, useUiStyles } from './ui';
 
 export default function SavedDocumentScreen({
-  document, busy, message, failedAppend, onBack, onAdd, onExport, onRename, onMovePage, onRemovePage, onDelete, onSettings, onOcr,
+  document, busy, message, failedAppend, onBack, onAdd, onExport, onRename, onEditPage, onMovePage, onRemovePage, onDelete, onSettings, onOcr,
 }: {
   document: StoredDocument;
   busy: boolean;
@@ -16,6 +16,7 @@ export default function SavedDocumentScreen({
   onAdd: () => void;
   onExport: () => void;
   onRename: () => void;
+  onEditPage?: (page: StoredDocument['pages'][number]) => void;
   onMovePage: (name: string, direction: -1 | 1) => void;
   onRemovePage: (name: string) => void;
   onDelete: () => void;
@@ -59,14 +60,20 @@ export default function SavedDocumentScreen({
             <Text style={styles.pageLabel}>{t('Trang {0}', index + 1)}</Text>
             <Image source={{ uri: item.uri }} accessibilityLabel={t('Ảnh đã lưu của trang {0}', index + 1)}
               resizeMode="contain" resizeMethod="resize" style={styles.page} />
-            {count > 1 ? (
+            {onEditPage || count > 1 ? (
               <View style={styles.row}>
-                <ActionButton label={t('Lên')} icon="chevron-up" disabled={busy || index === 0}
-                  onPress={() => onMovePage(item.name, -1)} style={styles.cell} />
-                <ActionButton label={t('Xuống')} icon="chevron-down" disabled={busy || index === count - 1}
-                  onPress={() => onMovePage(item.name, 1)} style={styles.cell} />
-                <ActionButton label={t('Xóa trang')} icon="trash-outline" disabled={busy}
-                  onPress={() => confirmRemove(item.name, index + 1)} style={styles.cell} />
+                {onEditPage ? <ActionButton label={t('Chỉnh trang')} icon="create-outline"
+                  disabled={busy} onPress={() => onEditPage(item)} style={styles.cell} /> : null}
+                {count > 1 ? (
+                  <>
+                    <ActionButton label={t('Lên')} icon="chevron-up" disabled={busy || index === 0}
+                      onPress={() => onMovePage(item.name, -1)} style={styles.cell} />
+                    <ActionButton label={t('Xuống')} icon="chevron-down" disabled={busy || index === count - 1}
+                      onPress={() => onMovePage(item.name, 1)} style={styles.cell} />
+                    <ActionButton label={t('Xóa trang')} icon="trash-outline" disabled={busy}
+                      onPress={() => confirmRemove(item.name, index + 1)} style={styles.cell} />
+                  </>
+                ) : null}
               </View>
             ) : null}
           </View>

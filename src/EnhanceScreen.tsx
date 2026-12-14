@@ -25,17 +25,19 @@ const filters = Object.keys(filterLabels) as DocumentFilter[];
 
 export default function EnhanceScreen({
   uri,
+  initialMode = 'enhanced',
   onCancel,
   onConfirm,
 }: {
   uri: string;
+  initialMode?: DocumentFilter;
   onCancel: () => void;
   onConfirm: (uri: string) => void;
 }) {
   const { t, colors } = useAppearance();
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
-  const [mode, setMode] = useState<DocumentFilter>('enhanced');
+  const [mode, setMode] = useState<DocumentFilter>(initialMode);
   const [previews, setPreviews] = useState<FilterPreviews>();
   const [images, setImages] = useState<FilterPreviews>({ original: uri });
   const [failed, setFailed] = useState<DocumentFilter>();

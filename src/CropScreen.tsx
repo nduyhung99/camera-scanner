@@ -9,12 +9,13 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 
-import { cropDocumentPhoto, detectedCorners, initialCorners, moveCorner, type DocumentPhoto, type Point } from './documentCrop';
+import { cropDocumentPhoto, detectedCorners, initialCorners, moveCorner, type Corners, type DocumentPhoto, type Point } from './documentCrop';
 import { useAppearance, useStyles } from './AppearanceProvider';
 import { radius, space, type, type Colors } from './theme';
 import { ActionButton, ScreenHeader, useUiStyles } from './ui';
 
 const handleRadius = 22;
+const fullFrame: Corners = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
 
 const cornerLabels = ['Trên trái', 'Trên phải', 'Dưới phải', 'Dưới trái'] as const;
 const directions = {
@@ -32,10 +33,12 @@ const cornerActions = [
 
 export default function CropScreen({
   photo,
+  startAtEdges = false,
   onCancel,
   onConfirm,
 }: {
   photo: DocumentPhoto;
+  startAtEdges?: boolean;
   onCancel: () => void;
   onConfirm: (uri: string) => void;
 }) {
@@ -46,7 +49,7 @@ export default function CropScreen({
   const [suggestion] = useState(() => detectedCorners(photo.suggestedCorners));
   const [inner] = useState(() => detectedCorners(photo.innerCorners));
   const [manualFrame] = useState(() => detectedCorners(photo.manualCorners));
-  const [defaultCorners] = useState(() => manualFrame ?? inner ?? suggestion ?? initialCorners());
+  const [defaultCorners] = useState(() => startAtEdges ? fullFrame : manualFrame ?? inner ?? suggestion ?? initialCorners());
   const [corners, setCorners] = useState(defaultCorners);
   const [processing, setProcessing] = useState(false);
   const [imageReady, setImageReady] = useState(false);
@@ -93,11 +96,11 @@ export default function CropScreen({
   return (
     <View style={styles.screen}>
       <ScreenHeader title={t('Cắt tài liệu')} icon="crop-outline" subtitle={
-        manualFrame
+        !startAtEdges && manualFrame
           ? t('Đang dùng khung bạn chỉnh lúc chụp. Bạn có thể chỉnh lại trước khi lưu.')
-          : inner
+          : !startAtEdges && inner
             ? t('Đã đề xuất mép thẻ bên trong. Bạn có thể chọn giữ cả khung ngoài.')
-            : suggestion
+            : !startAtEdges && suggestion
               ? t('Đã đề xuất viền tài liệu. Kiểm tra và chỉnh bốn góc nếu cần.')
               : t('Kéo bốn góc sát vùng tài liệu bạn muốn giữ.')
       } />

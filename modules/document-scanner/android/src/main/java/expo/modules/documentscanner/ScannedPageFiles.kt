@@ -44,7 +44,7 @@ internal class ScannedPageFiles(
     return file
   }
 
-  private fun scannedFile(uri: Uri): File {
+  fun scannedFile(uri: Uri): File {
     val file = scanPath(uri)
     require(file.isInside(cache) || library?.let { file.isInside(it) } == true) { "Expected an app scan file" }
     return file

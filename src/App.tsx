@@ -14,19 +14,19 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import AboutScreen from './AboutScreen';
 import SettingsScreen from './SettingsScreen';
-import { captureDocument } from './capture';
+import { captureDocument, pickDocumentImages } from './capture';
 import CropScreen from './CropScreen';
 import DocumentLibraryScreen from './DocumentLibraryScreen';
 import DocumentNameScreen from './DocumentNameScreen';
 import DocumentOcrScreen from './DocumentOcrScreen';
 import {
   appendDocumentPages, deleteDocument, listDocuments, moveDocumentPage, removeDocumentPage,
-  renameDocument, saveDocumentPageText, saveNewDocument, type StoredDocument,
+  renameDocument, replaceDocumentPage, saveDocumentPageText, saveNewDocument, type PageInput, type StoredDocument,
 } from './documentLibrary';
 import EnhanceScreen from './EnhanceScreen';
 import ExportScreen from './ExportScreen';
-import { prepareDocumentPhoto, type DocumentPhoto } from './documentCrop';
-import { supportsDocumentText } from './documentText';
+import { normalizeDocumentPhoto, prepareDocumentPhoto, type DocumentPhoto } from './documentCrop';
+import { recognizeDocumentText, supportsDocumentText } from './documentText';
 import SavedDocumentScreen from './SavedDocumentScreen';
 import { scanDocument } from './scanner';
 import { AppearanceProvider, useAppearance, useStyles } from './AppearanceProvider';
@@ -37,11 +37,14 @@ const appIcon = require('../assets/icon.png');
 
 type ScanSession = {
   id: number;
-  images: string[];
+  images: PageInput[];
 };
 
 type CaptureTarget = { append: boolean; documentId?: string };
-type CaptureMode = 'scanner' | 'camera';
+type CaptureMode = 'scanner' | 'camera' | 'photos';
+type EditTarget = { documentId: string; page: StoredDocument['pages'][number] };
+type PageTarget = CaptureTarget | EditTarget;
+type PageEdit = 'crop' | 'filter' | -90 | 90;
 const hasCameraChoice = Platform.OS === 'android';
 
 export default function App() {
@@ -62,11 +65,12 @@ function AppContent() {
   const [nameError, setNameError] = useState<string>();
   const [mutating, setMutating] = useState(false);
   const mutationInProgress = useRef(false);
-  const [failedAppends, setFailedAppends] = useState<Record<string, string[]>>({});
+  const [failedAppends, setFailedAppends] = useState<Record<string, PageInput[]>>({});
   const pendingPages = activeId ? failedAppends[activeId] : undefined;
   const [session, setSession] = useState<ScanSession | null>(null);
-  const [pendingCrop, setPendingCrop] = useState<{ photo: DocumentPhoto; target: CaptureTarget } | null>(null);
-  const [pendingEnhancement, setPendingEnhancement] = useState<{ uri: string; target: CaptureTarget } | null>(null);
+  const [pendingCrop, setPendingCrop] = useState<{ photo: DocumentPhoto; target: PageTarget } | null>(null);
+  const [pendingEnhancement, setPendingEnhancement] = useState<{ uri: string; target: PageTarget } | null>(null);
+  const [editChoice, setEditChoice] = useState<EditTarget>();
   const [ocrPage, setOcrPage] = useState<number>();
   const [showExport, setShowExport] = useState(false);
   const [captureChoice, setCaptureChoice] = useState<CaptureTarget>();
@@ -141,6 +145,14 @@ function AppContent() {
 
     const usedCamera = mode === 'camera';
     try {
+      if (mode === 'photos') {
+        const selected = await pickDocumentImages();
+        if (selected.length === 0) return;
+        const images: string[] = [];
+        for (const uri of selected) images.push(await normalizeDocumentPhoto(uri));
+        await finishCapture(images, target);
+        return;
+      }
       const result = usedCamera ? await captureDocument(preferences.language) : await scanDocument();
 
       if (result.status === 'permission-denied') {
@@ -177,7 +189,9 @@ function AppContent() {
 
       await finishCapture(result.scannedImages, target);
     } catch (error) {
-      if (usedCamera) {
+      if (mode === 'photos') {
+        setMessage(t('Không thể nhập ảnh. Hãy kiểm tra ảnh và thử lại.'));
+      } else if (usedCamera) {
         setMessage(t('Không thể mở camera của thiết bị. Hãy kiểm tra camera và thử lại.'));
       } else if (getErrorCode(error) === 'ERR_SCAN_RESULT') {
         setMessage(t('Không thể đọc bản quét. Bạn có thể quét lại tài liệu.'));
@@ -196,6 +210,33 @@ function AppContent() {
     if (!captureChoice) return;
     setCaptureChoice(undefined);
     void scanPages(mode, captureChoice);
+  }
+
+  async function choosePageEdit(action: PageEdit) {
+    if (!editChoice || scanInProgress.current || mutationInProgress.current) return;
+    const target = editChoice;
+    const source = target.page.baseUri ?? target.page.uri;
+    setEditChoice(undefined);
+    setMessage(undefined);
+    if (action === 'filter') {
+      setPendingEnhancement({ uri: source, target });
+      return;
+    }
+    scanInProgress.current = true;
+    setScanning(true);
+    try {
+      if (action === 'crop') {
+        const photo = await prepareDocumentPhoto(source);
+        setPendingCrop({ photo, target });
+      } else {
+        setPendingEnhancement({ uri: await normalizeDocumentPhoto(source, action), target });
+      }
+    } catch {
+      setMessage(t('Không thể mở ảnh để chỉnh sửa. Hãy thử lại.'));
+    } finally {
+      setScanning(false);
+      scanInProgress.current = false;
+    }
   }
 
   async function mutate<T>(operation: () => Promise<T>, onError: () => void): Promise<T | undefined> {
@@ -225,7 +266,7 @@ function AppContent() {
     });
   }
 
-  async function appendPages(id: string, images: string[]) {
+  async function appendPages(id: string, images: PageInput[]) {
     setMessage(undefined);
     const updated = await mutate(() => appendDocumentPages(id, images), () => {
       setFailedAppends((previous) => ({ ...previous, [id]: images }));
@@ -238,7 +279,7 @@ function AppContent() {
     }
   }
 
-  async function finishCapture(images: string[], target: CaptureTarget) {
+  async function finishCapture(images: PageInput[], target: CaptureTarget) {
     if (target.documentId) {
       await appendPages(target.documentId, images);
       return;
@@ -250,6 +291,22 @@ function AppContent() {
       images: target.append && previous ? [...previous.images, ...images] : images,
     }));
     if (target.append) setMessage(t('Đã thêm trang vào bản quét.'));
+  }
+
+  async function finishEdit(target: EditTarget, uri: string, baseUri: string) {
+    if (uri === target.page.uri) return;
+    await mutate(async () => {
+      const { document, page } = await replaceDocumentPage(target.documentId, target.page.name, { uri, baseUri });
+      upsertDocument(document);
+      setMessage(t('Đã cập nhật trang.'));
+      if (target.page.text === undefined) return;
+      try {
+        const result = await recognizeDocumentText(page.uri, target.page.ocrEngine === 'tesseract' ? 'tesseract' : 'auto');
+        upsertDocument(await saveDocumentPageText(target.documentId, page.name, result.text, result.engine));
+      } catch {
+        setMessage(t('Đã cập nhật ảnh. Hãy nhận dạng lại chữ cho trang này.'));
+      }
+    }, () => setMessage(t('Không thể cập nhật trang. Hãy thử lại.')));
   }
 
   function requestName(request: 'new' | 'rename') {
@@ -299,19 +356,22 @@ function AppContent() {
           <EnhanceScreen
             key={pendingEnhancement.uri}
             uri={pendingEnhancement.uri}
+            initialMode={'page' in pendingEnhancement.target ? 'original' : 'enhanced'}
             onCancel={() => {
               setPendingEnhancement(null);
-              setMessage(t('Đã hủy thêm trang.'));
+              setMessage(t('Đã hủy chỉnh trang.'));
             }}
             onConfirm={(uri) => {
-              const target = pendingEnhancement.target;
+              const { target, uri: baseUri } = pendingEnhancement;
               setPendingEnhancement(null);
-              void finishCapture([uri], target);
+              if ('page' in target) void finishEdit(target, uri, baseUri);
+              else void finishCapture([{ uri, baseUri }], target);
             }}
           />
         ) : pendingCrop ? (
           <CropScreen
             photo={pendingCrop.photo}
+            startAtEdges={'page' in pendingCrop.target}
             onCancel={() => {
               setPendingCrop(null);
               setMessage(t('Đã hủy chỉnh trang.'));
@@ -328,7 +388,7 @@ function AppContent() {
             onBack={() => setNameRequest(undefined)} onSave={(title) => void saveTitle(title)} />
         ) : showExport && (activeDocument || session) ? (
           <ExportScreen
-            images={activeDocument?.pages.map(({ uri }) => uri) ?? session?.images ?? []}
+            images={activeDocument?.pages.map(({ uri }) => uri) ?? session?.images.map(pageUri) ?? []}
             ocrEngines={activeDocument?.pages.map(({ ocrEngine }) => ocrEngine)}
             documentName={activeDocument?.title} onBack={() => setShowExport(false)}
           />
@@ -348,6 +408,7 @@ function AppContent() {
               },
             } : undefined}
             onBack={closeDocument} onAdd={() => requestAppend({ append: true, documentId: activeDocument.id })}
+            onEditPage={hasCameraChoice ? (page) => setEditChoice({ documentId: activeDocument.id, page }) : undefined}
             onExport={() => setShowExport(true)} onOcr={supportsDocumentText ? () => setOcrPage(0) : undefined} onRename={() => requestName('rename')}
             onMovePage={(name, direction) => void editPages(() => moveDocumentPage(activeDocument.id, name, direction))}
             onRemovePage={(name) => void editPages(() => removeDocumentPage(activeDocument.id, name))}
@@ -378,7 +439,7 @@ function AppContent() {
                 style={styles.pages}
                 contentContainerStyle={styles.pageList}
                 data={session.images}
-                keyExtractor={(uri, index) => `${index}-${uri}`}
+                keyExtractor={(item, index) => `${index}-${pageUri(item)}`}
                 ListHeaderComponent={
                   <View style={styles.headerRow}>
                     <View>
@@ -389,7 +450,7 @@ function AppContent() {
                       onPress={() => setShowExport(true)} />
                   </View>
                 }
-                renderItem={({ item, index }) => <ScanPage uri={item} page={index + 1} />}
+                renderItem={({ item, index }) => <ScanPage uri={pageUri(item)} page={index + 1} />}
               />
             ) : (
               <View style={styles.empty}>
@@ -423,19 +484,36 @@ function AppContent() {
                     else void scanPages('camera', { append: false });
                   }} />
               ) : null}
+              {hasCameraChoice && !session ? (
+                <ActionButton icon="images-outline" label={t('Nhập ảnh')} disabled={scanning}
+                  onPress={() => void scanPages('photos', { append: false })} />
+              ) : null}
             </View>
           </>
         )}
         {topLevel ? <AppTabs active={tab} disabled={scanning || mutating} onChange={selectTab} /> : null}
         {captureChoice ? (
-          <ChoiceDialog title={t('Chọn cách chụp')} onCancel={() => setCaptureChoice(undefined)} choices={[
+          <ChoiceDialog title={t('Thêm trang')} onCancel={() => setCaptureChoice(undefined)} choices={[
             { label: 'Google ML Kit', icon: 'scan-outline', onPress: () => chooseCaptureMode('scanner') },
             { label: t('Camera tùy chỉnh'), icon: 'camera-outline', onPress: () => chooseCaptureMode('camera') },
+            { label: t('Nhập ảnh'), icon: 'images-outline', onPress: () => chooseCaptureMode('photos') },
+          ]} />
+        ) : null}
+        {editChoice ? (
+          <ChoiceDialog title={t('Chỉnh trang')} onCancel={() => setEditChoice(undefined)} choices={[
+            { label: t('Cắt lại'), icon: 'crop-outline', onPress: () => void choosePageEdit('crop') },
+            { label: t('Xoay trái'), icon: 'arrow-undo-outline', onPress: () => void choosePageEdit(-90) },
+            { label: t('Xoay phải'), icon: 'arrow-redo-outline', onPress: () => void choosePageEdit(90) },
+            { label: t('Đổi bộ lọc'), icon: 'sparkles-outline', onPress: () => void choosePageEdit('filter') },
           ]} />
         ) : null}
       </SafeAreaView>
     </SafeAreaProvider>
   );
+}
+
+function pageUri(page: PageInput) {
+  return typeof page === 'string' ? page : page.uri;
 }
 
 function getErrorCode(error: unknown) {

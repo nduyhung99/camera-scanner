@@ -49,11 +49,38 @@ internal fun orientationMatrix(orientation: Int): Matrix = Matrix().apply {
   }
 }
 
-internal class DocumentPhotoProcessor(cacheDirectory: File) {
+internal class DocumentPhotoProcessor(cacheDirectory: File, private val pages: ScannedPageFiles) {
   private val cache = cacheDirectory.canonicalFile
 
+  fun normalize(uri: String, degrees: Int): String {
+    require(degrees in listOf(-90, 0, 90)) { "Expected a quarter turn" }
+    val upright = DocumentTextRecognition(pages).decodeSource(uri)
+    try {
+      val rotated = if (degrees == 0) upright else Bitmap.createBitmap(
+        upright, 0, 0, upright.width, upright.height, Matrix().apply { setRotate(degrees.toFloat()) }, true
+      )
+      try {
+        if (!rotated.hasAlpha()) return saveJpeg(rotated)
+        val opaque = Bitmap.createBitmap(rotated.width, rotated.height, Bitmap.Config.ARGB_8888)
+        try {
+          Canvas(opaque).apply {
+            drawColor(Color.WHITE)
+            drawBitmap(rotated, 0f, 0f, null)
+          }
+          return saveJpeg(opaque)
+        } finally {
+          opaque.recycle()
+        }
+      } finally {
+        if (rotated !== upright) rotated.recycle()
+      }
+    } finally {
+      upright.recycle()
+    }
+  }
+
   fun prepare(uri: String): Map<String, Any> {
-    val file = cachedPhoto(uri)
+    val file = photoFile(uri)
     val bounds = photoBounds(file)
     val orientation = ExifInterface(file.path).getAttributeInt(
       ExifInterface.TAG_ORIENTATION,
@@ -82,7 +109,7 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
 
   private fun preparedPhoto(uri: String, width: Int, height: Int): Map<String, Any> {
     val result = mutableMapOf<String, Any>("uri" to uri, "width" to width, "height" to height)
-    suggestCorners(cachedPhoto(uri))?.let { crop ->
+    suggestCorners(photoFile(uri))?.let { crop ->
       result["suggestedCorners"] = crop.outer().toList()
       crop.inner()?.let { result["innerCorners"] = it.toList() }
     }
@@ -116,7 +143,7 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
 
   fun crop(uri: String, corners: List<Double>): String {
     require(validDocumentCorners(corners)) { "Crop corners must form a convex quadrilateral" }
-    val file = cachedPhoto(uri)
+    val file = photoFile(uri)
     val source = decodePhoto(file, photoBounds(file))
     try {
       val points = FloatArray(8) { index ->
@@ -151,7 +178,7 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
   fun enhance(uri: String, mode: String): String {
     val filter = DocumentEnhancement.Filter.fromId(mode)
     check(openCvReady) { "Image filters are unavailable" }
-    val file = cachedPhoto(uri)
+    val file = photoFile(uri)
     val rgb = readRgb(decodePhoto(file, photoBounds(file)))
     try {
       return saveFiltered(rgb, filter)
@@ -162,7 +189,7 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
 
   fun filterPreviews(uri: String): Map<String, String> {
     check(openCvReady) { "Image filters are unavailable" }
-    val file = cachedPhoto(uri)
+    val file = photoFile(uri)
     val source = decodePhoto(file, photoBounds(file), MAX_FILTER_PREVIEW_EDGE)
     val original = try {
       saveJpeg(source)
@@ -215,13 +242,7 @@ internal class DocumentPhotoProcessor(cacheDirectory: File) {
     }
   }
 
-  private fun cachedPhoto(value: String): File {
-    val uri = Uri.parse(value)
-    require(uri.scheme == "file" && uri.authority.isNullOrEmpty()) { "Expected a local camera photo" }
-    val file = File(requireNotNull(uri.path)).canonicalFile
-    require(file.path.startsWith(cache.path + File.separator)) { "Expected an app cache photo" }
-    return file
-  }
+  private fun photoFile(value: String): File = pages.scannedFile(Uri.parse(value))
 
   private fun photoBounds(file: File): BitmapFactory.Options {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

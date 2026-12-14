@@ -3,6 +3,15 @@ import * as ImagePicker from 'expo-image-picker';
 
 import type { Language } from './locale';
 
+export async function pickDocumentImages() {
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    allowsMultipleSelection: true,
+    quality: 1,
+  });
+  return result.canceled ? [] : result.assets.map(({ uri }) => uri);
+}
+
 type CaptureResult =
   | { status: 'permission-denied'; canAskAgain: boolean }
   | { status: 'cancel' }

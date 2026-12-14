@@ -225,6 +225,16 @@ const english = {
   "Thêm lớp chữ OCR để tìm và sao chép trong PDF.": "Add OCR text that you can find and copy in the PDF.",
   "Không thể tạo lớp chữ cho trang {0}. {1}": "Could not add text to page {0}. {1}",
   "Không tìm thấy chữ trong các trang đã chọn. Bạn có thể tắt lớp chữ để xuất PDF ảnh.": "No text was found in the selected pages. Turn off Searchable PDF to export the images.",
+  "Nhập ảnh": "Import photos",
+  "Không thể nhập ảnh. Hãy kiểm tra ảnh và thử lại.": "Could not import the photos. Check the images and try again.",
+  "Chỉnh trang": "Edit page",
+  "Cắt lại": "Crop again",
+  "Xoay trái": "Rotate left",
+  "Xoay phải": "Rotate right",
+  "Đổi bộ lọc": "Change filter",
+  "Không thể mở ảnh để chỉnh sửa. Hãy thử lại.": "Could not open the image for editing. Try again.",
+  "Đã cập nhật trang.": "Page updated.",
+  "Đã cập nhật ảnh. Hãy nhận dạng lại chữ cho trang này.": "Image updated. Run text recognition again for this page.",
 } as const;
 
 export type Language = 'vi' | 'en';
