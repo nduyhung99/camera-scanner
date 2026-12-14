@@ -2,7 +2,7 @@
 
 ## Điều hướng
 
-- **Quét** là màn chính. Khi chưa có trang, người dùng thấy thao tác **Quét tài liệu**. Sau khi quét, màn này hiển thị số trang, từng ảnh và nút **Xuất**. Camera tích hợp Android vẫn có nút **Chụp thêm trang**.
+- **Quét** là màn chính. Khi chưa có trang, người dùng thấy thao tác **Quét tài liệu**. Sau khi quét, màn này hiển thị số trang, từng ảnh và nút **Xuất**. Trên Android, thao tác quét tài liệu mới và **Thêm trang** đều cho chọn Google ML Kit hoặc camera tùy chỉnh.
 - **Tài liệu** chứa các bản quét đã lưu. Tìm theo tên hoặc nội dung đã nhận dạng. Mở tài liệu để quản lý trang, nhận dạng chữ và xuất lại.
 - **Thông tin** chứa phiên bản, liên kết mã nguồn và bản cài đặt. Các tab dùng chung thanh điều hướng.
 - Mỗi bước chỉnh ảnh chiếm một màn hình với một việc chính. Luồng camera tích hợp Android đi qua **Cắt tài liệu** → **Làm rõ trang** → **Bản quét**. Vùng ảnh và camera dùng nền tối để thấy mép trang và các điểm kéo.

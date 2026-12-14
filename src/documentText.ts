@@ -5,11 +5,12 @@ export const supportsDocumentText = Platform.OS === 'android' || Platform.OS ===
 export const supportsMlKitText = Platform.OS === 'android';
 
 export type OcrEngine = 'ml-kit' | 'tesseract' | 'vision';
+export type OcrMode = 'auto' | 'ml-kit' | 'tesseract';
 export type RecognitionResult = { text: string; engine: OcrEngine };
 
 export const ocrEngineLabels: Record<OcrEngine, string> = {
   'ml-kit': 'Google ML Kit',
-  tesseract: 'Tesseract (dự phòng)',
+  tesseract: 'Tesseract',
   vision: 'Apple Vision',
 };
 
@@ -18,35 +19,44 @@ type NativeDocumentText = {
   recognizeDocumentTextOffline?(uri: string): Promise<string>;
 };
 
-export async function recognizeDocumentText(uri: string, mlKitOnly = false): Promise<RecognitionResult> {
+export async function recognizeDocumentText(uri: string, mode: OcrMode = 'auto'): Promise<RecognitionResult> {
   const module = Platform.OS === 'ios' ? 'CameraDocumentText' : 'CameraDocumentScanner';
   let native: NativeDocumentText;
   try {
     native = requireNativeModule<NativeDocumentText>(module);
   } catch (error) {
     if (!supportsMlKitText) throw error;
+    if (mode === 'tesseract') throw tesseractBridgeError(error);
     throw mlKitBridgeError(error);
   }
+  if (supportsMlKitText && mode === 'tesseract') return recognizeTesseract(native, uri);
+
   try {
     const text = recognizedText(await native.recognizeDocumentText(uri));
     return { text, engine: supportsMlKitText ? 'ml-kit' : 'vision' };
   } catch (error) {
     if (!supportsMlKitText || errorCode(error) === 'ERR_OCR_IMAGE') throw error;
-    if (mlKitOnly) {
+    if (mode === 'ml-kit') {
       if (errorCode(error).startsWith('ERR_OCR_MLKIT_')) throw error;
       throw mlKitBridgeError(error);
     }
-    if (!native.recognizeDocumentTextOffline) {
-      throw Object.assign(new Error('Missing offline OCR module'), { code: 'ERR_OCR_BRIDGE' });
-    }
-    try {
-      const text = recognizedText(await native.recognizeDocumentTextOffline(uri));
-      return { text, engine: 'tesseract' };
-    } catch (fallbackError) {
-      if (errorCode(fallbackError).startsWith('ERR_OCR_')) throw fallbackError;
-      throw Object.assign(new Error('Offline OCR failed'), { code: 'ERR_OCR_FALLBACK' });
-    }
+    return recognizeTesseract(native, uri);
   }
+}
+
+async function recognizeTesseract(native: NativeDocumentText, uri: string): Promise<RecognitionResult> {
+  if (!native.recognizeDocumentTextOffline) throw tesseractBridgeError();
+  try {
+    const text = recognizedText(await native.recognizeDocumentTextOffline(uri));
+    return { text, engine: 'tesseract' };
+  } catch (error) {
+    if (errorCode(error).startsWith('ERR_OCR_')) throw error;
+    throw Object.assign(new Error('Tesseract OCR failed', { cause: error }), { code: 'ERR_OCR_FALLBACK' });
+  }
+}
+
+function tesseractBridgeError(cause?: unknown) {
+  return Object.assign(new Error('Missing Tesseract OCR module', { cause }), { code: 'ERR_OCR_BRIDGE' });
 }
 
 function mlKitBridgeError(cause: unknown) {
@@ -66,9 +76,9 @@ function errorCode(error: unknown) {
 export function describeRecognitionError(error: unknown) {
   const code = errorCode(error);
   if (code === 'ERR_OCR_IMAGE') return 'Không đọc được ảnh đã lưu (OCR-IMAGE).';
-  if (code === 'ERR_OCR_BRIDGE') return 'Bản cài thiếu mô-đun OCR dự phòng (OCR-BRIDGE).';
-  if (code === 'ERR_OCR_FALLBACK_LINKAGE') return 'Không tải được bộ nhận dạng dự phòng (OCR-FALLBACK-LINKAGE).';
-  if (code === 'ERR_OCR_FALLBACK') return 'Cả hai bộ nhận dạng đều gặp lỗi (OCR-FALLBACK).';
+  if (code === 'ERR_OCR_BRIDGE') return 'Không gọi được mô-đun Tesseract (OCR-BRIDGE).';
+  if (code === 'ERR_OCR_FALLBACK_LINKAGE') return 'Không tải được Tesseract (OCR-FALLBACK-LINKAGE).';
+  if (code === 'ERR_OCR_FALLBACK') return 'Tesseract không thể nhận dạng ảnh (OCR-FALLBACK).';
   if (code === 'ERR_OCR_MLKIT_BRIDGE') return 'Không gọi được mô-đun Google ML Kit (OCR-MLKIT-BRIDGE).';
   if (code.startsWith('ERR_OCR_MLKIT_')) {
     const stage = code.includes('_INIT') ? 'khởi tạo bộ nhận dạng' : 'xử lý ảnh';

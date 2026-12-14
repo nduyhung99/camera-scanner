@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { colors, radius, space, type } from './theme';
 
@@ -30,6 +30,28 @@ export function ActionButton({
       {busy ? <ActivityIndicator color={tint} /> : icon ? <Ionicons name={icon} size={18} color={tint} /> : null}
       <Text style={[styles.buttonLabel, { color: tint }]}>{label}</Text>
     </Pressable>
+  );
+}
+
+export function ChoiceDialog({ title, choices, onCancel }: {
+  title: string;
+  choices: { label: string; icon: Icon; onPress: () => void }[];
+  onCancel: () => void;
+}) {
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onCancel}>
+      <View style={styles.dialogOverlay}>
+        <View accessibilityViewIsModal style={[ui.card, styles.dialog]}>
+          <ScrollView contentContainerStyle={styles.dialogContent} bounces={false}>
+            <Text accessibilityRole="header" style={ui.heading}>{title}</Text>
+            {choices.map(({ label, icon, onPress }) => (
+              <ActionButton key={label} label={label} icon={icon} onPress={onPress} />
+            ))}
+            <ActionButton label="Hủy" onPress={onCancel} />
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -103,6 +125,12 @@ export const ui = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  dialogOverlay: {
+    flex: 1, justifyContent: 'center', alignItems: 'center', padding: space.lg,
+    backgroundColor: '#11172680',
+  },
+  dialog: { width: '100%', maxWidth: 380, maxHeight: '100%' },
+  dialogContent: { gap: space.sm },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md },
   headerBadge: {
     width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.accentSoft,

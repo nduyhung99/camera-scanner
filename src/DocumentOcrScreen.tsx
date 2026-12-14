@@ -5,10 +5,11 @@ import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, View } fro
 
 import type { StoredDocument } from './documentLibrary';
 import {
-  describeRecognitionError, ocrEngineLabels, recognizeDocumentText, supportsMlKitText, type RecognitionResult,
+  describeRecognitionError, ocrEngineLabels, recognizeDocumentText, supportsMlKitText,
+  type OcrMode, type RecognitionResult,
 } from './documentText';
 import { colors, radius, space, type } from './theme';
-import { ActionButton, ScreenHeader, ui } from './ui';
+import { ActionButton, ChoiceDialog, ScreenHeader, ui } from './ui';
 
 type Page = StoredDocument['pages'][number];
 
@@ -22,6 +23,7 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
   const [progress, setProgress] = useState<{ current: number; total: number }>();
   const [notice, setNotice] = useState<{ message: string; error?: boolean }>();
   const [unsaved, setUnsaved] = useState<Record<string, RecognitionResult>>({});
+  const [ocrChoice, setOcrChoice] = useState<Page>();
   const scanning = useRef(false);
   const current = document.pages[pageIndex];
   const currentUnsaved = current ? unsaved[current.name] : undefined;
@@ -37,7 +39,7 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
     return () => listener.remove();
   }, [onBack]);
 
-  async function recognize(pages: Page[], mlKitOnly = false) {
+  async function recognize(pages: Page[], mode: OcrMode = 'auto') {
     if (scanning.current || !pages.length) return;
     scanning.current = true;
     setNotice(undefined);
@@ -49,7 +51,7 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
         const pageNumber = document.pages.findIndex(({ name }) => name === page.name) + 1;
         let result: RecognitionResult;
         try {
-          result = unsaved[page.name] ?? await recognizeDocumentText(page.uri, mlKitOnly);
+          result = unsaved[page.name] ?? await recognizeDocumentText(page.uri, mode);
         } catch (error) {
           firstFailure ??= `Trang ${pageNumber}. ${describeRecognitionError(error)}`;
           continue;
@@ -77,6 +79,18 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
       scanning.current = false;
       setProgress(undefined);
     }
+  }
+
+  function recognizeCurrentPage() {
+    if (!current || scanning.current) return;
+    if (supportsMlKitText && !currentUnsaved) setOcrChoice(current);
+    else void recognize([current]);
+  }
+
+  function chooseOcrMode(mode: OcrMode) {
+    if (!ocrChoice) return;
+    setOcrChoice(undefined);
+    void recognize([ocrChoice], mode);
   }
 
   async function copyText(text: string) {
@@ -129,11 +143,7 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
         ) : null}
         <ActionButton primary icon="scan-outline" label={currentUnsaved !== undefined ? 'Thử lưu văn bản'
           : current?.text !== undefined ? 'Nhận dạng lại trang' : 'Nhận dạng trang'}
-          busy={!!progress} disabled={!current} onPress={() => { if (current) void recognize([current]); }} />
-        {supportsMlKitText && current && !currentUnsaved && currentEngine !== 'ml-kit' ? (
-          <ActionButton icon="scan-outline" label="Thử bằng ML Kit" disabled={!!progress}
-            onPress={() => void recognize([current], true)} />
-        ) : null}
+          busy={!!progress} disabled={!current} onPress={recognizeCurrentPage} />
         <View style={styles.actions}>
           {document.pages.length > 1 && pending.length ? (
             <ActionButton icon="document-text-outline" label={pending.length === document.pages.length
@@ -146,6 +156,12 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
           ) : null}
         </View>
       </View>
+      {ocrChoice ? (
+        <ChoiceDialog title="Chọn bộ nhận dạng" onCancel={() => setOcrChoice(undefined)} choices={[
+          { label: ocrEngineLabels['ml-kit'], icon: 'scan-outline', onPress: () => chooseOcrMode('ml-kit') },
+          { label: ocrEngineLabels.tesseract, icon: 'text-outline', onPress: () => chooseOcrMode('tesseract') },
+        ]} />
+      ) : null}
     </View>
   );
 }

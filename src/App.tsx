@@ -29,7 +29,7 @@ import { supportsDocumentText } from './documentText';
 import SavedDocumentScreen from './SavedDocumentScreen';
 import { scanDocument } from './scanner';
 import { colors, radius, space, type } from './theme';
-import { ActionButton, AppTabs, ScreenHeader, ui, type AppTab } from './ui';
+import { ActionButton, AppTabs, ChoiceDialog, ScreenHeader, ui, type AppTab } from './ui';
 
 const appIcon = require('../assets/icon.png');
 
@@ -39,6 +39,8 @@ type ScanSession = {
 };
 
 type CaptureTarget = { append: boolean; documentId?: string };
+type CaptureMode = 'scanner' | 'camera';
+const hasCameraChoice = Platform.OS === 'android';
 
 export default function App() {
   const [tab, setTab] = useState<AppTab>('scan');
@@ -58,6 +60,7 @@ export default function App() {
   const [pendingEnhancement, setPendingEnhancement] = useState<{ uri: string; target: CaptureTarget } | null>(null);
   const [ocrPage, setOcrPage] = useState<number>();
   const [showExport, setShowExport] = useState(false);
+  const [captureChoice, setCaptureChoice] = useState<CaptureTarget>();
   const [scanning, setScanning] = useState(false);
   const [message, setMessage] = useState<string>();
   const [showCameraSettings, setShowCameraSettings] = useState(false);
@@ -113,28 +116,23 @@ export default function App() {
     return () => back.remove();
   }, [activeId, nameRequest, ocrPage, pendingCrop, pendingEnhancement, showExport, tab]);
 
-  async function scanPages(mode: 'scan' | 'camera', documentId?: string) {
+  function requestCapture(target: CaptureTarget) {
     if (scanInProgress.current || mutationInProgress.current || pendingCrop) return;
+    if (hasCameraChoice) setCaptureChoice(target);
+    else void scanPages('scanner', target);
+  }
 
+  async function scanPages(mode: CaptureMode, target: CaptureTarget) {
+    if (scanInProgress.current || mutationInProgress.current || pendingCrop) return;
     scanInProgress.current = true;
+    if (tab === 'library' && !target.documentId) selectTab('scan');
     setScanning(true);
     setMessage(undefined);
     setShowCameraSettings(false);
-    const target = { append: mode === 'camera', documentId };
 
-    let usedCamera = mode === 'camera';
+    const usedCamera = mode === 'camera';
     try {
-      const result = mode === 'camera'
-        ? await captureDocument()
-        : await scanDocument().catch((error: unknown) => {
-          const code = getErrorCode(error);
-          if (Platform.OS !== 'android' || (code !== 'ERR_SCAN_SDK' && code !== 'ERR_SCAN_LAUNCH')) {
-            throw error;
-          }
-          usedCamera = true;
-          setMessage('Không mở được trình quét tự động. Đang chuyển sang chụp bằng camera.');
-          return captureDocument();
-        });
+      const result = usedCamera ? await captureDocument() : await scanDocument();
 
       if (result.status === 'permission-denied') {
         setMessage(result.canAskAgain
@@ -177,12 +175,18 @@ export default function App() {
       } else if (Platform.OS === 'ios') {
         setMessage('Không thể mở trình quét. Hãy kiểm tra quyền camera trong Cài đặt và thử lại.');
       } else {
-        setMessage('Không thể mở trình quét. Hãy quay lại ứng dụng và thử lại.');
+        setMessage('Không thể mở Google ML Kit. Hãy thử lại hoặc chọn Camera tùy chỉnh.');
       }
     } finally {
       scanInProgress.current = false;
       setScanning(false);
     }
+  }
+
+  function chooseCaptureMode(mode: CaptureMode) {
+    if (!captureChoice) return;
+    setCaptureChoice(undefined);
+    void scanPages(mode, captureChoice);
   }
 
   async function mutate<T>(operation: () => Promise<T>, onError: () => void): Promise<T | undefined> {
@@ -333,7 +337,7 @@ export default function App() {
                 setMessage('Đã bỏ các trang chưa lưu.');
               },
             } : undefined}
-            onBack={closeDocument} onAdd={() => void scanPages('scan', activeDocument.id)}
+            onBack={closeDocument} onAdd={() => requestCapture({ append: true, documentId: activeDocument.id })}
             onExport={() => setShowExport(true)} onOcr={supportsDocumentText ? () => setOcrPage(0) : undefined} onRename={() => requestName('rename')}
             onMovePage={(name, direction) => void editPages(() => moveDocumentPage(activeDocument.id, name, direction))}
             onRemovePage={(name) => void editPages(() => removeDocumentPage(activeDocument.id, name))}
@@ -351,7 +355,7 @@ export default function App() {
               setActiveId(id);
               setOcrPage(supportsDocumentText ? pageIndex : undefined);
             }}
-            onScan={() => { selectTab('scan'); void scanPages('scan'); }} />
+            onScan={() => requestCapture({ append: false })} />
         ) : (
           <>
             <ScreenHeader title="Camera Scanner" icon="scan-outline" />
@@ -399,17 +403,23 @@ export default function App() {
               <ActionButton
                 primary={!session} icon="scan-outline" busy={scanning}
                 label={scanning ? 'Đang quét…' : session ? 'Quét tài liệu mới' : 'Quét tài liệu'}
-                onPress={() => void scanPages('scan')}
+                onPress={() => requestCapture({ append: false })}
               />
-              {Platform.OS === 'android' ? (
+              {hasCameraChoice && session ? (
                 <ActionButton icon="camera-outline" disabled={scanning}
-                  label={session ? 'Chụp thêm trang' : 'Chụp bằng camera'}
-                  onPress={() => void scanPages('camera')} />
+                  label="Thêm trang"
+                  onPress={() => requestCapture({ append: true })} />
               ) : null}
             </View>
           </>
         )}
         {topLevel ? <AppTabs active={tab} disabled={scanning || mutating} onChange={selectTab} /> : null}
+        {captureChoice ? (
+          <ChoiceDialog title="Chọn cách chụp" onCancel={() => setCaptureChoice(undefined)} choices={[
+            { label: 'Google ML Kit', icon: 'scan-outline', onPress: () => chooseCaptureMode('scanner') },
+            { label: 'Camera tùy chỉnh', icon: 'camera-outline', onPress: () => chooseCaptureMode('camera') },
+          ]} />
+        ) : null}
       </SafeAreaView>
     </SafeAreaProvider>
   );

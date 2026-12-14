@@ -2,14 +2,14 @@
 
 ## Kế hoạch
 
-1. **Nhận dạng trên thiết bị.** Android dùng mô hình Latin đóng gói của ML Kit và tự chuyển sang Tesseract ngoại tuyến khi ML Kit gặp lỗi. Trên iOS dùng Vision ở chế độ chính xác và ưu tiên tiếng Việt khi hệ điều hành có hỗ trợ. Người dùng chủ động bắt đầu nhận dạng từ tài liệu đã lưu.
+1. **Nhận dạng trên thiết bị.** Trên Android, nhận dạng một trang cho chọn Google ML Kit hoặc Tesseract. Khi nhận dạng hàng loạt, ứng dụng dùng mô hình Latin đóng gói của ML Kit và chuyển sang Tesseract ngoại tuyến nếu ML Kit gặp lỗi. Trên iOS dùng Vision ở chế độ chính xác và ưu tiên tiếng Việt khi hệ điều hành có hỗ trợ.
 2. **Xem, sao chép và lưu.** Nhận dạng một trang hoặc toàn bộ các trang chưa xử lý. Hiển thị văn bản theo từng trang để đọc hoặc sao chép. Lưu kết quả trong SQLite theo mã trang để đổi thứ tự trang vẫn giữ đúng văn bản, và xóa trang sẽ xóa kết quả tương ứng.
 3. **Tìm theo nội dung.** Tìm từ tab **Tài liệu** theo tên hoặc văn bản đã nhận dạng. Hỗ trợ truy vấn tiếng Việt có dấu và không dấu, kể cả cụm từ qua chỗ xuống dòng trong một trang.
 
 ## Nghiệm thu
 
 - Mở một tài liệu có chữ Việt in rõ, bật chế độ máy bay và chọn **Nhận dạng chữ**. Thử nhận dạng một trang, sao chép kết quả rồi nhận dạng các trang còn lại.
-- Trên Android, chọn **Thử bằng ML Kit** rồi kiểm tra dòng **Nhận dạng bằng Google ML Kit**. Nút này chạy mô hình Latin đã đóng gói trong APK và hiển thị lỗi ML Kit nếu lần thử thất bại. Kết quả đã lưu của trang vẫn có thể đọc được sau lần thử thất bại.
+- Trên Android, chọn **Nhận dạng trang** rồi chọn **Google ML Kit**. Kiểm tra dòng **Nhận dạng bằng Google ML Kit**, sau đó chọn **Nhận dạng lại trang → Tesseract** và kiểm tra tên bộ nhận dạng đã đổi. Kết quả đã lưu của trang vẫn có thể đọc được nếu lần nhận dạng lại thất bại.
 - Dùng một trang trắng và một trang tay viết để kiểm tra trạng thái không tìm thấy chữ hoặc độ chính xác thấp. Thử nhận dạng lại một trang.
 - Thoát ứng dụng và mở lại. Tìm bằng cụm từ chỉ xuất hiện trong nội dung, thử tìm có dấu và không dấu.
 - Đổi thứ tự trang và xác nhận văn bản vẫn đi theo đúng ảnh. Xóa một trang rồi kiểm tra nội dung của trang đó không còn xuất hiện khi tìm kiếm.
