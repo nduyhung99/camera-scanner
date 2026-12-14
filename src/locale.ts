@@ -164,6 +164,7 @@ const english = {
   "Chọn tất cả": "Select all",
   "Không thể mở Cài đặt.": "Could not open Settings.",
   "Lưu PDF vào thiết bị": "Save PDF to device",
+  "Lưu PDF vào Tệp": "Save PDF to Files",
   "Lưu ảnh": "Save image",
   "Lưu {0} ảnh đã chọn": "Save {0} selected {0:image:images}",
   "Lưu ảnh đã chọn": "Save selected images",

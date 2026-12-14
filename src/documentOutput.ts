@@ -19,6 +19,12 @@ function documentOutput() {
   return requireNativeModule<NativeDocumentOutput>('CameraDocumentScanner');
 }
 
+function pdfOutput() {
+  return Platform.OS === 'ios'
+    ? requireNativeModule<Pick<NativeDocumentOutput, 'createDocumentPdf' | 'createSearchableDocumentPdf' | 'saveDocumentPdf'>>('CameraDocumentText')
+    : documentOutput();
+}
+
 export async function enhanceDocumentPhoto(uri: string, mode: FilteredDocument) {
   return documentOutput().enhanceDocumentPhoto(uri, mode);
 }
@@ -28,12 +34,12 @@ export async function documentFilterPreviews(uri: string) {
 }
 
 export function createDocumentPdf(images: string[], name: string, layouts?: string[]) {
-  const native = documentOutput();
+  const native = pdfOutput();
   return layouts ? native.createSearchableDocumentPdf(images, name, layouts) : native.createDocumentPdf(images, name);
 }
 
 export function saveDocumentPdf(uri: string, name: string) {
-  return documentOutput().saveDocumentPdf(uri, name);
+  return pdfOutput().saveDocumentPdf(uri, name);
 }
 
 export async function prepareDocumentJpeg(uri: string) {

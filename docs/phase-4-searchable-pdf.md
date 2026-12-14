@@ -16,3 +16,5 @@
 ## Phạm vi
 
 Giai đoạn này áp dụng cho luồng PDF hiện có trên Android. Có thể xuất lại từ tài liệu đã lưu để cập nhật lớp chữ trong PDF cũ. Vùng chọn chữ phụ thuộc vào tọa độ do OCR và cách hiển thị của trình đọc PDF.
+
+[Giai đoạn 5 mở rộng luồng PDF sang iOS](phase-5-ios-pdf.md).

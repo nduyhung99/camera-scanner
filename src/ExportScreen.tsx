@@ -29,7 +29,7 @@ export default function ExportScreen({ images, ocrEngines, onBack, documentName 
   const { t, colors } = useAppearance();
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
-  const canExportPdf = Platform.OS === 'android';
+  const canExportPdf = Platform.OS === 'android' || Platform.OS === 'ios';
   const [format, setFormat] = useState<Format>('jpg');
   const [name, setName] = useState(() => {
     if (documentName && pdfFileName(documentName)) return documentName;
@@ -345,7 +345,7 @@ export default function ExportScreen({ images, ocrEngines, onBack, documentName 
         ) : null}
         <ActionButton
           primary icon="download-outline"
-          label={isPdf ? t('Lưu PDF vào thiết bị') : !multiple ? t('Lưu ảnh')
+          label={isPdf ? t(Platform.OS === 'ios' ? 'Lưu PDF vào Tệp' : 'Lưu PDF vào thiết bị') : !multiple ? t('Lưu ảnh')
             : selection.size ? t('Lưu {0} ảnh đã chọn', selection.size) : t('Lưu ảnh đã chọn')}
           disabled={!!working || (isPdf ? !fileName || !pdfImages.length : !selection.size)}
           busy={working === 'save'} onPress={() => void exportDocument('save')}

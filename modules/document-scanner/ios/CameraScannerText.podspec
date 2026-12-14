@@ -1,8 +1,8 @@
 Pod::Spec.new do |s|
   s.name             = 'CameraScannerText'
   s.version          = '1.0.0'
-  s.summary          = 'On-device text recognition for Camera Scanner'
-  s.description      = 'Recognizes text in saved scan pages with Apple Vision.'
+  s.summary          = 'Text recognition and PDF export for Camera Scanner'
+  s.description      = 'Recognizes text with Apple Vision and exports scan pages as PDFs.'
   s.homepage         = 'https://github.com/nduyhung99/camera-scanner'
   s.license          = { :type => 'UNLICENSED' }
   s.author           = 'Camera Scanner'
@@ -11,6 +11,6 @@ Pod::Spec.new do |s|
   s.source           = { :git => 'https://github.com/nduyhung99/camera-scanner.git' }
   s.source_files     = '**/*.swift'
   s.static_framework = true
-  s.frameworks       = 'Vision', 'ImageIO'
+  s.frameworks       = 'Vision', 'ImageIO', 'CoreText', 'UIKit'
   s.dependency 'ExpoModulesCore'
 end
