@@ -2,7 +2,7 @@
   "expo": {
     "name": "Camera Scanner",
     "slug": "camera-scanner",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "ios": {
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "com.nduyhung99.camerascanner",
-      "versionCode": 34,
+      "versionCode": 35,
       "permissions": ["android.permission.CAMERA"],
       "blockedPermissions": ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"],
       "adaptiveIcon": {

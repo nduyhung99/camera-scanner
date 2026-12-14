@@ -3,7 +3,7 @@
 ## Điều hướng
 
 - **Quét** là màn chính. Trên Android, **Quét tài liệu** mở Google ML Kit và **Chụp bằng camera** mở camera tùy chỉnh. Sau khi quét, **Thêm trang** cho chọn một trong hai cách chụp.
-- **Tài liệu** chứa các bản quét đã lưu. Tìm theo tên hoặc nội dung đã nhận dạng. Mở tài liệu để quản lý trang, nhận dạng chữ và xuất lại.
+- **Tài liệu** chứa các bản quét đã lưu. Có thể lọc theo thư mục, nhãn và mục yêu thích cùng lúc với tìm theo tên hoặc nội dung đã nhận dạng. Mở tài liệu để phân loại, quản lý trang, nhận dạng chữ và xuất lại.
 - **Thông tin** chứa phiên bản, liên kết mã nguồn và bản cài đặt. Các tab dùng chung thanh điều hướng.
 - **Cài đặt** lưu ngôn ngữ Tiếng Việt hoặc English, giao diện sáng, tối hoặc màu nhấn tùy chọn, và màu chữ tự động, đen hoặc trắng. Nền điều chỉnh theo màu chữ để giữ độ tương phản. Trên Android, cài đặt cũng lưu chế độ mặc định của camera tùy chỉnh. Google ML Kit quản lý chế độ chụp trong màn quét của Google.
 - Mỗi bước chỉnh ảnh chiếm một màn hình với một việc chính. Luồng camera tích hợp Android đi qua **Cắt tài liệu** → **Làm rõ trang** → **Bản quét**. Vùng ảnh và camera dùng nền tối để thấy mép trang và các điểm kéo.

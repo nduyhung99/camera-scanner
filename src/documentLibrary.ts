@@ -4,16 +4,23 @@ import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import type { OcrEngine } from './documentText';
 
 export const maxDocumentTitleLength = 100;
+export const maxFolderNameLength = 60;
+export const maxTagNameLength = 32;
 export type PageInput = string | { uri: string; baseUri: string };
+export type DocumentFolder = { id: string; name: string };
+export type DocumentOrganization = { folderId: string | null; tags: string[]; favorite: boolean };
 
-export type StoredDocument = {
+export type StoredDocument = DocumentOrganization & {
   id: string;
   title: string;
   updatedAt: number;
   pages: { name: string; uri: string; baseUri?: string; text?: string; ocrEngine?: OcrEngine }[];
 };
 
-type RecordRow = { id: string; title: string; pages: string; ocr: string; updated_at: number };
+type RecordRow = {
+  id: string; title: string; pages: string; ocr: string; updated_at: number;
+  folder_id?: string | null; tags?: string; favorite?: number;
+};
 
 const folderName = 'scanned-documents';
 const documentId = /^[a-f0-9]{32}$/;
@@ -42,17 +49,35 @@ async function initialize() {
   try {
     await db.execAsync(`
       PRAGMA journal_mode = WAL;
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE IF NOT EXISTS document_folders (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        name_key TEXT NOT NULL UNIQUE
+      );
       CREATE TABLE IF NOT EXISTS documents (
         id TEXT PRIMARY KEY NOT NULL,
         title TEXT NOT NULL,
         pages TEXT NOT NULL,
         ocr TEXT NOT NULL DEFAULT '{}',
-        updated_at INTEGER NOT NULL
+        updated_at INTEGER NOT NULL,
+        folder_id TEXT REFERENCES document_folders(id) ON DELETE SET NULL,
+        tags TEXT NOT NULL DEFAULT '[]',
+        favorite INTEGER NOT NULL DEFAULT 0
       );
     `);
     const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(documents)');
     if (!columns.some(({ name }) => name === 'ocr')) {
       await db.execAsync("ALTER TABLE documents ADD COLUMN ocr TEXT NOT NULL DEFAULT '{}'");
+    }
+    if (!columns.some(({ name }) => name === 'folder_id')) {
+      await db.execAsync('ALTER TABLE documents ADD COLUMN folder_id TEXT REFERENCES document_folders(id) ON DELETE SET NULL');
+    }
+    if (!columns.some(({ name }) => name === 'tags')) {
+      await db.execAsync("ALTER TABLE documents ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!columns.some(({ name }) => name === 'favorite')) {
+      await db.execAsync('ALTER TABLE documents ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0');
     }
     root().create({ idempotent: true, intermediates: true });
     await removeOrphanedPhotos(db);
@@ -105,10 +130,14 @@ function readPageNames(row: RecordRow): string[] {
 function storedDocument(row: RecordRow): StoredDocument {
   const texts: unknown = JSON.parse(row.ocr);
   const ocr = texts && typeof texts === 'object' && !Array.isArray(texts) ? texts as Record<string, unknown> : {};
+  const tags: unknown = JSON.parse(row.tags ?? '[]');
   return {
     id: row.id,
     title: row.title,
     updatedAt: row.updated_at,
+    folderId: row.folder_id ?? null,
+    favorite: row.favorite === 1,
+    tags: Array.isArray(tags) ? tags.filter((tag): tag is string => typeof tag === 'string') : [],
     pages: readPageNames(row).map((name) => {
       const entry = ocr[name];
       const directory = folder(row.id);
@@ -172,8 +201,8 @@ function toRow(id: string, title: string, names: string[], previousPages: Stored
   return { id, title, pages: JSON.stringify(names), ocr: JSON.stringify(texts), updated_at: Date.now() };
 }
 
-async function update(db: SQLiteDatabase, row: RecordRow) {
-  const document = storedDocument(row);
+async function update(db: SQLiteDatabase, row: RecordRow, { folderId, tags, favorite }: DocumentOrganization) {
+  const document = storedDocument({ ...row, folder_id: folderId, tags: JSON.stringify(tags), favorite: Number(favorite) });
   const result = await db.runAsync(
     'UPDATE documents SET title = ?, pages = ?, ocr = ?, updated_at = ? WHERE id = ?',
     row.title, row.pages, row.ocr, row.updated_at, row.id,
@@ -186,6 +215,60 @@ export function listDocuments() {
   return withLibrary(async (db) => (
     await db.getAllAsync<RecordRow>('SELECT * FROM documents ORDER BY updated_at DESC, id')
   ).map(storedDocument));
+}
+
+export function listDocumentFolders() {
+  return withLibrary((db) => db.getAllAsync<DocumentFolder>('SELECT id, name FROM document_folders ORDER BY name_key'));
+}
+
+export function cleanLibraryLabel(value: string) {
+  return value.normalize('NFC').trim().replace(/\s+/g, ' ');
+}
+
+export function libraryLabelKey(value: string) {
+  return cleanLibraryLabel(value).toLowerCase();
+}
+
+export function saveDocumentFolder(input: string, id?: string) {
+  return withLibrary(async (db) => {
+    const name = cleanLibraryLabel(input);
+    if (!name || name.length > maxFolderNameLength) throw new Error('Invalid folder name');
+    const key = libraryLabelKey(name);
+    if (id) {
+      const result = await db.runAsync('UPDATE document_folders SET name = ?, name_key = ? WHERE id = ?', name, key, id);
+      if (!result.changes) throw new Error('Folder was removed');
+      return { id, name };
+    }
+    const next = await nextId(db);
+    await db.runAsync('INSERT INTO document_folders (id, name, name_key) VALUES (?, ?, ?)', next, name, key);
+    return { id: next, name };
+  });
+}
+
+export function removeDocumentFolder(id: string) {
+  return withLibrary(async (db) => {
+    await db.runAsync('DELETE FROM document_folders WHERE id = ?', id);
+  });
+}
+
+export function saveDocumentOrganization(id: string, changes: Partial<DocumentOrganization>) {
+  return withLibrary(async (db) => {
+    const document = await requireDocument(db, id);
+    const { folderId, tags, favorite } = { ...document, ...changes };
+    const uniqueTags = new Map<string, string>();
+    for (const raw of tags) {
+      const tag = cleanLibraryLabel(raw);
+      if (!tag || tag.length > maxTagNameLength) throw new Error('Invalid tag name');
+      const key = libraryLabelKey(tag);
+      if (!uniqueTags.has(key)) uniqueTags.set(key, tag);
+    }
+    const result = await db.runAsync(
+      'UPDATE documents SET folder_id = ?, tags = ?, favorite = ? WHERE id = ?',
+      folderId, JSON.stringify([...uniqueTags.values()]), Number(favorite), id,
+    );
+    if (!result.changes) throw new Error('Document was removed');
+    return { ...document, folderId, tags: [...uniqueTags.values()], favorite };
+  });
 }
 
 export function saveNewDocument(input: string, sources: PageInput[]) {
@@ -216,7 +299,7 @@ export function appendDocumentPages(id: string, sources: PageInput[]) {
     try {
       return await update(db, toRow(id, document.title, [
         ...document.pages.map(({ name }) => name), ...files.map((file) => file.name),
-      ], document.pages));
+      ], document.pages), document);
     } catch (error) {
       files.forEach(({ name }) => discardPage(directory, name));
       throw error;
@@ -234,7 +317,7 @@ export function replaceDocumentPage(id: string, name: string, source: PageInput)
     const names = document.pages.map((page) => page.name === name ? replacement.name : page.name);
     let updated: StoredDocument;
     try {
-      updated = await update(db, toRow(id, document.title, names, document.pages));
+      updated = await update(db, toRow(id, document.title, names, document.pages), document);
     } catch (error) {
       discardPage(directory, replacement.name);
       throw error;
@@ -249,7 +332,7 @@ export function renameDocument(id: string, input: string) {
     const document = await requireDocument(db, id);
     const title = validatedTitle(input);
     if (title === document.title) return document;
-    return update(db, toRow(id, title, document.pages.map(({ name }) => name), document.pages));
+    return update(db, toRow(id, title, document.pages.map(({ name }) => name), document.pages), document);
   });
 }
 
@@ -262,7 +345,7 @@ export function moveDocumentPage(id: string, name: string, direction: -1 | 1) {
     if (from < 0 || to < 0 || to >= pages.length) return document;
     pages.splice(from, 1);
     pages.splice(to, 0, name);
-    return update(db, toRow(id, document.title, pages, document.pages));
+    return update(db, toRow(id, document.title, pages, document.pages), document);
   });
 }
 
@@ -273,7 +356,7 @@ export function removeDocumentPage(id: string, name: string) {
     if (remaining.length === document.pages.length) return document;
     if (!remaining.length) throw new Error('A document needs at least one page');
 
-    const updated = await update(db, toRow(id, document.title, remaining.map((page) => page.name), remaining));
+    const updated = await update(db, toRow(id, document.title, remaining.map((page) => page.name), remaining), document);
     discardPage(folder(id), name);
     return updated;
   });
@@ -284,7 +367,7 @@ export function saveDocumentPageText(id: string, name: string, text: string, ocr
     const document = await requireDocument(db, id);
     if (!document.pages.some((page) => page.name === name)) throw new Error('Page was removed');
     const pages = document.pages.map((page) => page.name === name ? { ...page, text: text.trim(), ocrEngine } : page);
-    return update(db, toRow(id, document.title, pages.map((page) => page.name), pages));
+    return update(db, toRow(id, document.title, pages.map((page) => page.name), pages), document);
   });
 }
 

@@ -16,12 +16,17 @@ import AboutScreen from './AboutScreen';
 import SettingsScreen from './SettingsScreen';
 import { captureDocument, pickDocumentImages } from './capture';
 import CropScreen from './CropScreen';
+import DocumentFoldersScreen from './DocumentFoldersScreen';
 import DocumentLibraryScreen from './DocumentLibraryScreen';
+import { defaultLibraryFilters } from './libraryFilters';
 import DocumentNameScreen from './DocumentNameScreen';
 import DocumentOcrScreen from './DocumentOcrScreen';
+import DocumentOrganizationScreen from './DocumentOrganizationScreen';
 import {
-  appendDocumentPages, deleteDocument, listDocuments, moveDocumentPage, removeDocumentPage,
-  renameDocument, replaceDocumentPage, saveDocumentPageText, saveNewDocument, type PageInput, type StoredDocument,
+  appendDocumentPages, deleteDocument, listDocumentFolders, listDocuments, moveDocumentPage, removeDocumentFolder,
+  removeDocumentPage, renameDocument, replaceDocumentPage, saveDocumentFolder, saveDocumentOrganization,
+  saveDocumentPageText, saveNewDocument, type DocumentFolder, type DocumentOrganization,
+  type PageInput, type StoredDocument,
 } from './documentLibrary';
 import EnhanceScreen from './EnhanceScreen';
 import ExportScreen from './ExportScreen';
@@ -57,6 +62,10 @@ function AppContent() {
   const ui = useUiStyles();
   const [tab, setTab] = useState<AppTab>('scan');
   const [documents, setDocuments] = useState<StoredDocument[]>([]);
+  const [folders, setFolders] = useState<DocumentFolder[]>([]);
+  const [libraryFilters, setLibraryFilters] = useState(defaultLibraryFilters);
+  const [showFolders, setShowFolders] = useState(false);
+  const [organizing, setOrganizing] = useState(false);
   const [libraryStatus, setLibraryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [libraryAttempt, setLibraryAttempt] = useState(0);
   const [activeId, setActiveId] = useState<string>();
@@ -82,20 +91,23 @@ function AppContent() {
 
   useEffect(() => {
     let active = true;
-    listDocuments().then((saved) => {
+    Promise.all([listDocuments(), listDocumentFolders()]).then(([saved, savedFolders]) => {
       if (active) {
         setDocuments(saved);
+        setFolders(savedFolders);
         setLibraryStatus('ready');
       }
     }, () => { if (active) setLibraryStatus('error'); });
     return () => { active = false; };
   }, [libraryAttempt]);
 
-  const topLevel = !pendingCrop && !pendingEnhancement && !showExport && !nameRequest && !activeDocument;
+  const topLevel = !pendingCrop && !pendingEnhancement && !showExport && !nameRequest && !activeDocument && !showFolders;
 
   function selectTab(next: AppTab) {
     setTab(next);
     setActiveId(undefined);
+    setShowFolders(false);
+    setOrganizing(false);
     setMessage(undefined);
     setShowCameraSettings(false);
   }
@@ -111,7 +123,8 @@ function AppContent() {
   }
 
   useEffect(() => {
-    if (Platform.OS !== 'android' || pendingCrop || pendingEnhancement || showExport || ocrPage !== undefined || nameRequest) return;
+    if (Platform.OS !== 'android' || pendingCrop || pendingEnhancement || showExport ||
+      ocrPage !== undefined || nameRequest || showFolders || organizing) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       if (scanInProgress.current || mutationInProgress.current) return true;
       if (activeId) {
@@ -127,7 +140,7 @@ function AppContent() {
       return false;
     });
     return () => back.remove();
-  }, [activeId, nameRequest, ocrPage, pendingCrop, pendingEnhancement, showExport, tab]);
+  }, [activeId, nameRequest, ocrPage, pendingCrop, pendingEnhancement, showExport, showFolders, organizing, tab]);
 
   function requestAppend(target: CaptureTarget) {
     if (scanInProgress.current || mutationInProgress.current || pendingCrop) return;
@@ -254,8 +267,33 @@ function AppContent() {
   }
 
   function upsertDocument(document: StoredDocument) {
-    setDocuments((previous) => [document, ...previous.filter(({ id }) => id !== document.id)]);
-    setLibraryStatus('ready');
+    setDocuments((previous) => [document, ...previous.filter(({ id }) => id !== document.id)]
+      .sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id)));
+  }
+
+  async function saveFolder(name: string, id?: string) {
+    const saved = await saveDocumentFolder(name, id);
+    setFolders((previous) => [saved, ...previous.filter((folder) => folder.id !== saved.id)]
+      .sort((a, b) => a.name.localeCompare(b.name, preferences.language)));
+  }
+
+  async function removeFolder(id: string) {
+    await removeDocumentFolder(id);
+    setFolders((previous) => previous.filter((folder) => folder.id !== id));
+    setDocuments((previous) => previous.map((document) => document.folderId === id ? { ...document, folderId: null } : document));
+    setLibraryFilters((previous) => previous.folder === id ? { ...previous, folder: null } : previous);
+  }
+
+  async function toggleFavorite(document: StoredDocument) {
+    setMessage(undefined);
+    const updated = await mutate(() => saveDocumentOrganization(document.id, { favorite: !document.favorite }),
+      () => setMessage(t('Không lưu được phân loại. Hãy thử lại.')));
+    if (updated) upsertDocument(updated);
+  }
+
+  async function saveOrganization(id: string, changes: Pick<DocumentOrganization, 'folderId' | 'tags'>) {
+    upsertDocument(await saveDocumentOrganization(id, changes));
+    setOrganizing(false);
   }
 
   function forgetAppend(id: string) {
@@ -397,8 +435,14 @@ function AppContent() {
             onRecognized={async (page, { text, engine }) => {
               upsertDocument(await saveDocumentPageText(activeDocument.id, page.name, text, engine));
             }} />
+        ) : organizing && activeDocument ? (
+          <DocumentOrganizationScreen document={activeDocument} folders={folders}
+            onSave={(changes) => saveOrganization(activeDocument.id, changes)} onBack={() => setOrganizing(false)} />
         ) : activeDocument ? (
           <SavedDocumentScreen document={activeDocument} busy={mutating || scanning} message={message}
+            folderName={folders.find(({ id }) => id === activeDocument.folderId)?.name}
+            onOrganize={() => { setMessage(undefined); setOrganizing(true); }}
+            onToggleFavorite={() => void toggleFavorite(activeDocument)}
             onSettings={showCameraSettings ? openCameraSettings : undefined}
             failedAppend={pendingPages ? {
               retry: () => void appendPages(activeDocument.id, pendingPages),
@@ -417,8 +461,13 @@ function AppContent() {
           <SettingsScreen />
         ) : tab === 'info' ? (
           <AboutScreen />
+        ) : showFolders ? (
+          <DocumentFoldersScreen folders={folders} onSave={saveFolder} onRemove={removeFolder}
+            onBack={() => setShowFolders(false)} />
         ) : tab === 'library' ? (
-          <DocumentLibraryScreen documents={documents} loading={libraryStatus === 'loading'}
+          <DocumentLibraryScreen documents={documents} folders={folders} filters={libraryFilters}
+            onFilter={(changes) => setLibraryFilters((previous) => ({ ...previous, ...changes }))}
+            onFolders={() => setShowFolders(true)} loading={libraryStatus === 'loading'}
             error={libraryStatus === 'error'} onRetry={() => {
               setLibraryStatus('loading');
               setLibraryAttempt((attempt) => attempt + 1);

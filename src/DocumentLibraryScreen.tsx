@@ -2,10 +2,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import type { StoredDocument } from './documentLibrary';
+import { libraryLabelKey, type DocumentFolder, type StoredDocument } from './documentLibrary';
 import { useAppearance, useStyles } from './AppearanceProvider';
+import { defaultLibraryFilters, unfiledFolder, type LibraryFilters } from './libraryFilters';
 import { radius, space, type, type Colors } from './theme';
-import { ActionButton, ScreenHeader, useUiStyles } from './ui';
+import { ActionButton, ChoiceDialog, ScreenHeader, useUiStyles } from './ui';
 
 const dateOptions = { day: '2-digit', month: '2-digit', year: 'numeric' } as const;
 
@@ -13,26 +14,45 @@ function searchKey(value: string) {
   return value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ');
 }
 
-export default function DocumentLibraryScreen({ documents, loading, error, onRetry, onOpen, onScan }: {
+export default function DocumentLibraryScreen({
+  documents, folders, filters, loading, error, onFilter, onFolders, onRetry, onOpen, onScan,
+}: {
   documents: StoredDocument[];
+  folders: DocumentFolder[];
+  filters: LibraryFilters;
   loading: boolean;
   error: boolean;
   onRetry: () => void;
   onOpen: (id: string, pageIndex?: number) => void;
   onScan: () => void;
+  onFilter: (changes: Partial<LibraryFilters>) => void;
+  onFolders: () => void;
 }) {
   const { t, colors, preferences } = useAppearance();
   const formatDate = new Intl.DateTimeFormat(preferences.language === 'en' ? 'en' : 'vi-VN', dateOptions);
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
-  const [search, setSearch] = useState('');
-  const query = searchKey(search);
+  const [filterChoice, setFilterChoice] = useState<'folder' | 'tag'>();
+  const query = searchKey(filters.search);
+  const folderNames = useMemo(() => new Map(folders.map(({ id, name }) => [id, name])), [folders]);
+  const tags = useMemo(() => {
+    const values = new Map<string, string>();
+    documents.forEach((document) => document.tags.forEach((tag) => values.set(libraryLabelKey(tag), tag)));
+    return values;
+  }, [documents]);
+  const tagFilter = filters.tag;
+  const activeFolder = filters.folder === unfiledFolder ? t('Chưa phân thư mục')
+    : filters.folder ? folderNames.get(filters.folder) : undefined;
+  const filterActive = Boolean(query || filters.favorites || activeFolder || tagFilter);
   const searchable = useMemo(() => documents.map((document) => ({
     document,
     title: searchKey(document.title),
     texts: document.pages.map(({ text }) => searchKey(text ?? '')),
   })), [documents]);
   const results = searchable.flatMap<{ document: StoredDocument; page?: number }>(({ document, title, texts }) => {
+    if (filters.favorites && !document.favorite) return [];
+    if (activeFolder && document.folderId !== (filters.folder === unfiledFolder ? null : filters.folder)) return [];
+    if (tagFilter && !document.tags.some((tag) => libraryLabelKey(tag) === tagFilter)) return [];
     if (!query || title.includes(query)) return [{ document, page: undefined }];
     const index = texts.findIndex((text) => text.includes(query));
     return index >= 0 ? [{ document, page: index + 1 }] : [];
@@ -45,9 +65,33 @@ export default function DocumentLibraryScreen({ documents, loading, error, onRet
         <View style={styles.search}>
           <Ionicons name="search-outline" size={20} color={colors.muted} />
           <TextInput
-            accessibilityLabel={t('Tìm tài liệu')} placeholder={t('Tìm theo tên hoặc nội dung')} value={search}
-            onChangeText={setSearch} returnKeyType="search" placeholderTextColor={colors.muted} style={styles.input}
+            accessibilityLabel={t('Tìm tài liệu')} placeholder={t('Tìm theo tên hoặc nội dung')} value={filters.search}
+            onChangeText={(search) => onFilter({ search })} returnKeyType="search" placeholderTextColor={colors.muted} style={styles.input}
           />
+        </View>
+      ) : null}
+      {!loading && !error ? (
+        <View style={styles.filters}>
+          <ActionButton label={t('Quản lý thư mục')} icon="folder-outline" onPress={onFolders} style={styles.filter} />
+          {documents.length ? (
+            <>
+              <ActionButton label={activeFolder ? t('Thư mục · {0}', activeFolder) : t('Thư mục')}
+                icon="folder-open-outline" primary={Boolean(activeFolder)} selected={Boolean(activeFolder)} style={styles.filter}
+                onPress={() => setFilterChoice('folder')} />
+              {tags.size || tagFilter ? (
+                <ActionButton label={tagFilter ? t('Nhãn · {0}', tags.get(tagFilter) ?? tagFilter) : t('Nhãn')}
+                  icon="pricetag-outline" primary={Boolean(tagFilter)} selected={Boolean(tagFilter)} style={styles.filter}
+                  onPress={() => setFilterChoice('tag')} />
+              ) : null}
+              <ActionButton label={t('Yêu thích')} icon={filters.favorites ? 'star' : 'star-outline'}
+                primary={filters.favorites} selected={filters.favorites} style={styles.filter}
+                onPress={() => onFilter({ favorites: !filters.favorites })} />
+              {filterActive && results.length ? (
+                <ActionButton label={t('Xóa bộ lọc')} icon="close-outline" style={styles.filter}
+                  onPress={() => onFilter(defaultLibraryFilters)} />
+              ) : null}
+            </>
+          ) : null}
         </View>
       ) : null}
       {loading ? (
@@ -61,8 +105,11 @@ export default function DocumentLibraryScreen({ documents, loading, error, onRet
         <FlatList
           data={results} keyExtractor={({ document }) => document.id} keyboardShouldPersistTaps="handled"
           style={styles.screen} contentContainerStyle={results.length ? styles.list : styles.center}
-          ListEmptyComponent={query ? (
-            <Text style={ui.body}>{t('Không tìm thấy tài liệu phù hợp.')}</Text>
+          ListEmptyComponent={filterActive ? (
+            <View style={styles.empty}>
+              <Text style={ui.body}>{t('Không tìm thấy tài liệu phù hợp.')}</Text>
+              <ActionButton label={t('Xóa bộ lọc')} onPress={() => onFilter(defaultLibraryFilters)} />
+            </View>
           ) : (
             <View style={styles.empty}>
               <Ionicons name="folder-open-outline" size={38} color={colors.accent} />
@@ -80,13 +127,32 @@ export default function DocumentLibraryScreen({ documents, loading, error, onRet
               <View style={styles.summary}>
                 <Text numberOfLines={2} style={styles.title}>{item.title}</Text>
                 <Text style={ui.body}>{t('{0} trang', item.pages.length)} · {formatDate.format(item.updatedAt)}</Text>
+                {item.folderId && folderNames.has(item.folderId) ? <Text numberOfLines={1} style={ui.body}>{folderNames.get(item.folderId)}</Text> : null}
+                {item.tags.length ? <Text numberOfLines={1} style={styles.match}>{item.tags.join(' · ')}</Text> : null}
                 {page ? <Text style={styles.match}>{t('Khớp nội dung trang {0}', page)}</Text> : null}
               </View>
+              {item.favorite ? <Ionicons name="star" size={18} color={colors.accent} accessibilityLabel={t('Yêu thích')} /> : null}
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
             </Pressable>
           )}
         />
       )}
+      {filterChoice === 'folder' ? (
+        <ChoiceDialog title={t('Lọc theo thư mục')} onCancel={() => setFilterChoice(undefined)} choices={[
+          { key: 'all', label: t('Tất cả thư mục'), icon: 'albums-outline', onPress: () => { onFilter({ folder: null }); setFilterChoice(undefined); } },
+          { key: unfiledFolder, label: t('Chưa phân thư mục'), icon: 'document-outline',
+            onPress: () => { onFilter({ folder: unfiledFolder }); setFilterChoice(undefined); } },
+          ...folders.map(({ id, name }) => ({ key: id, label: name, icon: 'folder-outline' as const,
+            onPress: () => { onFilter({ folder: id }); setFilterChoice(undefined); } })),
+        ]} />
+      ) : filterChoice === 'tag' ? (
+        <ChoiceDialog title={t('Lọc theo nhãn')} onCancel={() => setFilterChoice(undefined)} choices={[
+          { key: 'all', label: t('Tất cả nhãn'), icon: 'pricetags-outline',
+            onPress: () => { onFilter({ tag: null }); setFilterChoice(undefined); } },
+          ...Array.from(tags, ([key, label]) => ({ key: 'tag-' + key, label, icon: 'pricetag-outline' as const,
+            onPress: () => { onFilter({ tag: key }); setFilterChoice(undefined); } })),
+        ]} />
+      ) : null}
     </View>
   );
 }
@@ -99,6 +165,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     borderRadius: radius.md,
   },
   input: { flex: 1, minHeight: 48, fontSize: type.body, color: colors.text },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm },
+  filter: { minHeight: 44 },
   list: { padding: space.lg, gap: space.md },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.md, padding: space.xl },
   empty: { alignItems: 'center', gap: space.lg },

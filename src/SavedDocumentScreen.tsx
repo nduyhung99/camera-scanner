@@ -6,9 +6,11 @@ import { radius, space, type, type Colors } from './theme';
 import { ActionButton, ScreenHeader, useUiStyles } from './ui';
 
 export default function SavedDocumentScreen({
-  document, busy, message, failedAppend, onBack, onAdd, onExport, onRename, onEditPage, onMovePage, onRemovePage, onDelete, onSettings, onOcr,
+  document, folderName, busy, message, failedAppend, onBack, onAdd, onExport, onRename, onEditPage, onMovePage,
+  onRemovePage, onDelete, onSettings, onOcr, onOrganize, onToggleFavorite,
 }: {
   document: StoredDocument;
+  folderName?: string;
   busy: boolean;
   message?: string;
   failedAppend?: { retry: () => void; discard: () => void };
@@ -16,6 +18,8 @@ export default function SavedDocumentScreen({
   onAdd: () => void;
   onExport: () => void;
   onRename: () => void;
+  onOrganize: () => void;
+  onToggleFavorite: () => void;
   onEditPage?: (page: StoredDocument['pages'][number]) => void;
   onMovePage: (name: string, direction: -1 | 1) => void;
   onRemovePage: (name: string) => void;
@@ -49,10 +53,22 @@ export default function SavedDocumentScreen({
         data={document.pages} keyExtractor={(item) => item.name} style={styles.screen}
         contentContainerStyle={styles.list}
         ListHeaderComponent={(
-          <View style={styles.row}>
-            {onOcr ? <ActionButton label={t('Nhận dạng chữ')} icon="text-outline" onPress={onOcr} disabled={busy} style={styles.cell} /> : null}
-            <ActionButton label={t('Đổi tên')} icon="create-outline" onPress={onRename} disabled={busy} style={styles.cell} />
-            <ActionButton label={t('Xóa tài liệu')} icon="trash-outline" onPress={confirmDelete} disabled={busy} style={styles.cell} />
+          <View style={styles.header}>
+            {folderName || document.tags.length ? (
+              <View>
+                {folderName ? <Text style={ui.body}>{t('Thư mục · {0}', folderName)}</Text> : null}
+                {document.tags.length ? <Text style={ui.body}>{t('Nhãn · {0}', document.tags.join(', '))}</Text> : null}
+              </View>
+            ) : null}
+            <View style={styles.row}>
+              {onOcr ? <ActionButton label={t('Nhận dạng chữ')} icon="text-outline" onPress={onOcr} disabled={busy} style={styles.cell} /> : null}
+              <ActionButton label={t('Phân loại tài liệu')} icon="pricetags-outline"
+                onPress={onOrganize} disabled={busy} style={styles.cell} />
+              <ActionButton label={document.favorite ? t('Bỏ yêu thích') : t('Đánh dấu yêu thích')}
+                icon={document.favorite ? 'star' : 'star-outline'} onPress={onToggleFavorite} disabled={busy} style={styles.cell} />
+              <ActionButton label={t('Đổi tên')} icon="create-outline" onPress={onRename} disabled={busy} style={styles.cell} />
+              <ActionButton label={t('Xóa tài liệu')} icon="trash-outline" onPress={confirmDelete} disabled={busy} style={styles.cell} />
+            </View>
           </View>
         )}
         renderItem={({ item, index }) => (
@@ -101,6 +117,7 @@ export default function SavedDocumentScreen({
 
 const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1 },
+  header: { gap: space.sm },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   list: { gap: space.md, padding: space.lg },
   cell: { flexGrow: 1 },

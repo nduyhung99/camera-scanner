@@ -8,7 +8,7 @@ import { radius, space, type, type Colors } from './theme';
 type Icon = ComponentProps<typeof Ionicons>['name'];
 
 export function ActionButton({
-  label, onPress, icon, primary = false, disabled = false, busy = false, style,
+  label, onPress, icon, primary = false, disabled = false, busy = false, selected, style,
 }: {
   label: string;
   onPress: () => void;
@@ -16,6 +16,7 @@ export function ActionButton({
   primary?: boolean;
   disabled?: boolean;
   busy?: boolean;
+  selected?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useAppearance();
@@ -24,7 +25,7 @@ export function ActionButton({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: disabled || busy, busy }}
+      accessibilityState={{ disabled: disabled || busy, busy, selected }}
       disabled={disabled || busy}
       onPress={onPress}
       style={({ pressed }) => [styles.button, primary && styles.primary, style,
@@ -38,7 +39,7 @@ export function ActionButton({
 
 export function ChoiceDialog({ title, choices, onCancel }: {
   title: string;
-  choices: { label: string; icon: Icon; onPress: () => void }[];
+  choices: { key?: string; label: string; icon: Icon; onPress: () => void }[];
   onCancel: () => void;
 }) {
   const { t } = useAppearance();
@@ -50,8 +51,8 @@ export function ChoiceDialog({ title, choices, onCancel }: {
         <View accessibilityViewIsModal style={[ui.card, styles.dialog]}>
           <ScrollView contentContainerStyle={styles.dialogContent} bounces={false}>
             <Text accessibilityRole="header" style={ui.heading}>{title}</Text>
-            {choices.map(({ label, icon, onPress }) => (
-              <ActionButton key={label} label={label} icon={icon} onPress={onPress} />
+            {choices.map(({ key, label, icon, onPress }) => (
+              <ActionButton key={key ?? label} label={label} icon={icon} onPress={onPress} />
             ))}
             <ActionButton label={t('Hủy')} onPress={onCancel} />
           </ScrollView>
