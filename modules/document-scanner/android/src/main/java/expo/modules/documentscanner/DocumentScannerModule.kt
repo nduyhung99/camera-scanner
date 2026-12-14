@@ -54,8 +54,8 @@ class DocumentScannerModule : Module() {
       pdfProcessor().create(images, name)
     }
 
-    AsyncFunction("createSearchableDocumentPdf") { images: List<String>, name: String, texts: List<String> ->
-      pdfProcessor().create(images, name, texts)
+    AsyncFunction("createSearchableDocumentPdf") { images: List<String>, name: String, layouts: List<String> ->
+      pdfProcessor().create(images, name, layouts)
     }
 
     AsyncFunction("prepareDocumentJpeg").SuspendBody<String, String> { uri ->
@@ -78,13 +78,16 @@ class DocumentScannerModule : Module() {
     }
 
     AsyncFunction("recognizeDocumentTextOffline") { uri: String ->
+      recognizeOffline(uri)
+    }
+
+    AsyncFunction("recognizeDocumentLayout") { uri: String, promise: Promise ->
       val context = requireNotNull(appContext.reactContext)
-      val bitmap = DocumentTextRecognition(scannedPageFiles(context)).decodeSource(uri)
-      try {
-        OfflineTextRecognition(context.applicationContext).recognize(bitmap)
-      } finally {
-        bitmap.recycle()
-      }
+      DocumentTextRecognition(scannedPageFiles(context)).recognize(uri, promise, includeLayout = true)
+    }
+
+    AsyncFunction("recognizeDocumentLayoutOffline") { uri: String ->
+      recognizeOffline(uri, includeLayout = true)
     }
 
     AsyncFunction("saveDocumentPdf").SuspendBody<Boolean, String, String> { uri, name ->
@@ -189,6 +192,16 @@ class DocumentScannerModule : Module() {
   )
 
   private fun photoProcessor() = DocumentPhotoProcessor(appContext.cacheDirectory)
+
+  private fun recognizeOffline(uri: String, includeLayout: Boolean = false): String {
+    val context = requireNotNull(appContext.reactContext)
+    val bitmap = DocumentTextRecognition(scannedPageFiles(context)).decodeSource(uri)
+    return try {
+      OfflineTextRecognition(context.applicationContext).recognize(bitmap, includeLayout)
+    } finally {
+      bitmap.recycle()
+    }
+  }
 
   private fun scannedPageFiles(context: Context) = ScannedPageFiles(
     appContext.cacheDirectory, context.contentResolver, File(appContext.persistentFilesDirectory, "scanned-documents")

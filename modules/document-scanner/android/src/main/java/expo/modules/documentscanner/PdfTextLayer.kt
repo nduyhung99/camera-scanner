@@ -7,27 +7,31 @@ import com.tom_roush.pdfbox.util.Matrix
 import java.text.Normalizer
 
 internal class PdfTextLayer(private val font: PDType0Font) {
-  fun write(content: PDPageContentStream, text: String, left: Float, bottom: Float, width: Float, height: Float) {
-    val lines = Normalizer.normalize(text, Normalizer.Form.NFC).lineSequence()
-      .map { it.replace(inlineWhitespace, " ").trim() }
-      .filter(String::isNotEmpty)
-      .toList()
-    if (lines.isEmpty()) return
-
-    // Stored OCR provides reading order and line breaks. Position the text within the image area.
-    val linePitch = minOf(22f, height / (lines.size + 1))
-    val fontSize = minOf(14f, linePitch * 0.8f)
+  fun write(content: PDPageContentStream, words: List<OcrWord>, left: Float, bottom: Float, width: Float, height: Float) {
+    if (words.isEmpty()) return
+    val descent = font.fontDescriptor.descent / 1000f
+    val fontHeight = (font.fontDescriptor.ascent - font.fontDescriptor.descent) / 1000f
+    val top = bottom + height
     content.beginText()
-    content.setFont(font, fontSize)
+    content.setFont(font, 1f)
     content.setRenderingMode(RenderingMode.NEITHER)
-    lines.forEachIndexed { index, line ->
-      val encodable = withSupportedCharacters(line)
-      val lineWidth = font.getStringWidth(encodable) * fontSize / 1000f
-      if (lineWidth > 0f) {
-        content.setHorizontalScaling(minOf(100f, 100f * width / lineWidth))
-        content.setTextMatrix(Matrix.getTranslateInstance(left, bottom + height - (index + 1) * linePitch))
-        content.showText(encodable)
-      }
+    for (word in words) {
+      val text = Normalizer.normalize(word.text, Normalizer.Form.NFC).replace(inlineWhitespace, " ").trim()
+      if (text.isEmpty()) continue
+      val encodable = withSupportedCharacters(text)
+      val advance = font.getStringWidth(encodable) / 1000f
+      if (advance <= 0f) continue
+      val coordinates = word.corners
+      val bottomLeftX = left + coordinates[6].toFloat() * width
+      val bottomLeftY = top - coordinates[7].toFloat() * height
+      // Convert the OCR word's rightward and upward axes to PDF units and offset the baseline by the descent.
+      val rightX = (coordinates[4] - coordinates[6]).toFloat() * width / advance
+      val rightY = (coordinates[7] - coordinates[5]).toFloat() * height / advance
+      val upX = (coordinates[0] - coordinates[6]).toFloat() * width / fontHeight
+      val upY = (coordinates[7] - coordinates[1]).toFloat() * height / fontHeight
+      if (rightX * upY - rightY * upX <= 0f) continue
+      content.setTextMatrix(Matrix(rightX, rightY, upX, upY, bottomLeftX - descent * upX, bottomLeftY - descent * upY))
+      content.showText(encodable)
     }
     content.endText()
   }

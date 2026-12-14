@@ -21,9 +21,9 @@ internal class DocumentPdf(cacheDirectory: File, private val context: Context) {
   private val resolver = context.contentResolver
   private val pages = ScannedPageFiles(cache, resolver, File(context.filesDir, "scanned-documents"))
 
-  fun create(images: List<String>, fileName: String, texts: List<String>? = null): String {
+  fun create(images: List<String>, fileName: String, layouts: List<String>? = null): String {
     require(images.isNotEmpty()) { "Select at least one page" }
-    require(texts == null || texts.size == images.size) { "Expected OCR text for each page" }
+    require(layouts == null || layouts.size == images.size) { "Expected OCR layout for each page" }
     require(fileName.isNotBlank() && fileName.length <= 100 && fileName.endsWith(".pdf") &&
       fileName.none { it == '/' || it == '\\' || it.isISOControl() }) { "Invalid PDF file name" }
     if (!PDFBoxResourceLoader.isReady()) PDFBoxResourceLoader.init(context.applicationContext)
@@ -34,11 +34,11 @@ internal class DocumentPdf(cacheDirectory: File, private val context: Context) {
     try {
       // Embed the scanner's JPEG files directly and keep multi-page PDF streams on disk.
       PDDocument(MemoryUsageSetting.setupTempFileOnly().setTempDir(folder)).use { document ->
-        val textLayer = if (texts?.any { it.isNotBlank() } == true) {
+        val textLayer = if (layouts?.any { it.isNotBlank() } == true) {
           context.assets.open("camera_pdf/NotoSans-Regular.ttf").use { PdfTextLayer(PDType0Font.load(document, it)) }
         } else null
         images.forEachIndexed { index, source ->
-          addPage(document, Uri.parse(source), textLayer, texts?.get(index))
+          addPage(document, Uri.parse(source), textLayer, layouts?.get(index))
         }
         document.save(file)
       }
@@ -60,7 +60,7 @@ internal class DocumentPdf(cacheDirectory: File, private val context: Context) {
     }
   }
 
-  private fun addPage(document: PDDocument, uri: Uri, textLayer: PdfTextLayer?, text: String?) {
+  private fun addPage(document: PDDocument, uri: Uri, textLayer: PdfTextLayer?, layout: String?) {
     val image = pages.open(uri).use { JPEGFactory.createFromStream(document, it) }
     val orientation = pages.open(uri).use {
       try {
@@ -86,7 +86,9 @@ internal class DocumentPdf(cacheDirectory: File, private val context: Context) {
     val bottom = (paper.height - height) / 2
     PDPageContentStream(document, page).use { content ->
       content.drawImage(image, orientedPlacement(orientation, width, height, left, bottom))
-      if (textLayer != null && !text.isNullOrBlank()) textLayer.write(content, text, left, bottom, width, height)
+      if (textLayer != null && !layout.isNullOrEmpty()) {
+        textLayer.write(content, OcrWord.decode(layout), left, bottom, width, height)
+      }
     }
   }
 }

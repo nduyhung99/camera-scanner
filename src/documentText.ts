@@ -19,9 +19,20 @@ export const ocrEngineLabels: Record<OcrEngine, string> = {
 type NativeDocumentText = {
   recognizeDocumentText(uri: string): Promise<string>;
   recognizeDocumentTextOffline?(uri: string): Promise<string>;
+  recognizeDocumentLayout?(uri: string): Promise<string>;
+  recognizeDocumentLayoutOffline?(uri: string): Promise<string>;
 };
 
-export async function recognizeDocumentText(uri: string, mode: OcrMode = 'auto'): Promise<RecognitionResult> {
+export function recognizeDocumentText(uri: string, mode: OcrMode = 'auto') {
+  return recognize(uri, mode, 'text');
+}
+
+export async function recognizeDocumentLayout(uri: string, engine?: OcrEngine) {
+  const { text: layout } = await recognize(uri, engine === 'tesseract' ? 'tesseract' : 'auto', 'layout');
+  return layout;
+}
+
+async function recognize(uri: string, mode: OcrMode, kind: 'text' | 'layout'): Promise<RecognitionResult> {
   const module = Platform.OS === 'ios' ? 'CameraDocumentText' : 'CameraDocumentScanner';
   let native: NativeDocumentText;
   try {
@@ -31,10 +42,11 @@ export async function recognizeDocumentText(uri: string, mode: OcrMode = 'auto')
     if (mode === 'tesseract') throw tesseractBridgeError(error);
     throw mlKitBridgeError(error);
   }
-  if (supportsMlKitText && mode === 'tesseract') return recognizeTesseract(native, uri);
+  if (supportsMlKitText && mode === 'tesseract') return recognizeTesseract(native, uri, kind);
 
   try {
-    const text = recognizedText(await native.recognizeDocumentText(uri));
+    const method = kind === 'layout' ? 'recognizeDocumentLayout' : 'recognizeDocumentText';
+    const text = recognizedText(await native[method]?.(uri));
     return { text, engine: supportsMlKitText ? 'ml-kit' : 'vision' };
   } catch (error) {
     if (!supportsMlKitText || errorCode(error) === 'ERR_OCR_IMAGE') throw error;
@@ -42,14 +54,15 @@ export async function recognizeDocumentText(uri: string, mode: OcrMode = 'auto')
       if (errorCode(error).startsWith('ERR_OCR_MLKIT_')) throw error;
       throw mlKitBridgeError(error);
     }
-    return recognizeTesseract(native, uri);
+    return recognizeTesseract(native, uri, kind);
   }
 }
 
-async function recognizeTesseract(native: NativeDocumentText, uri: string): Promise<RecognitionResult> {
-  if (!native.recognizeDocumentTextOffline) throw tesseractBridgeError();
+async function recognizeTesseract(native: NativeDocumentText, uri: string, kind: 'text' | 'layout'): Promise<RecognitionResult> {
+  const method = kind === 'layout' ? 'recognizeDocumentLayoutOffline' : 'recognizeDocumentTextOffline';
+  if (!native[method]) throw tesseractBridgeError();
   try {
-    const text = recognizedText(await native.recognizeDocumentTextOffline(uri));
+    const text = recognizedText(await native[method](uri));
     return { text, engine: 'tesseract' };
   } catch (error) {
     if (errorCode(error).startsWith('ERR_OCR_')) throw error;

@@ -15,7 +15,7 @@ import expo.modules.kotlin.exception.CodedException
 import java.io.IOException
 
 internal class DocumentTextRecognition(private val pages: ScannedPageFiles) {
-  fun recognize(source: String, promise: Promise) {
+  fun recognize(source: String, promise: Promise, includeLayout: Boolean = false) {
     val bitmap = try {
       decodeSource(source)
     } catch (error: CodedException) {
@@ -38,12 +38,22 @@ internal class DocumentTextRecognition(private val pages: ScannedPageFiles) {
     try {
       // Keep the bitmap alive until Google's task finishes.
       recognizer.process(InputImage.fromBitmap(bitmap, 0)).addOnCompleteListener { task ->
-        release(recognizer, bitmap)
-        if (task.isSuccessful) {
-          promise.resolve(task.result.text)
-        } else {
-          val cause = task.exception ?: IOException("ML Kit text recognition was canceled")
-          promise.reject(mlKitFailure("PROCESS", cause))
+        try {
+          if (!task.isSuccessful) throw task.exception ?: IOException("ML Kit text recognition was canceled")
+          val result = task.result
+          val output = if (includeLayout) {
+            val words = result.textBlocks.flatMap { it.lines }.flatMap { it.elements }.mapNotNull { element ->
+              OcrWord.fromImage(element.text, element.cornerPoints, element.boundingBox, bitmap.width, bitmap.height)
+            }
+            OcrWord.encode(words)
+          } else result.text
+          promise.resolve(output)
+        } catch (error: LinkageError) {
+          promise.reject(mlKitFailure("PROCESS", error))
+        } catch (error: Exception) {
+          promise.reject(mlKitFailure("PROCESS", error))
+        } finally {
+          release(recognizer, bitmap)
         }
       }
     } catch (error: LinkageError) {

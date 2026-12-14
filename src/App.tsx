@@ -329,7 +329,7 @@ function AppContent() {
         ) : showExport && (activeDocument || session) ? (
           <ExportScreen
             images={activeDocument?.pages.map(({ uri }) => uri) ?? session?.images ?? []}
-            pageTexts={activeDocument?.pages.map(({ text }) => text)}
+            ocrEngines={activeDocument?.pages.map(({ ocrEngine }) => ocrEngine)}
             documentName={activeDocument?.title} onBack={() => setShowExport(false)}
           />
         ) : ocrPage !== undefined && activeDocument ? (

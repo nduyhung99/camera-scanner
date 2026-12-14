@@ -2,6 +2,7 @@ package expo.modules.documentscanner
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.util.Log
 import com.googlecode.tesseract.android.TessBaseAPI
 import expo.modules.kotlin.exception.CodedException
@@ -9,7 +10,7 @@ import java.io.File
 import java.io.IOException
 
 internal class OfflineTextRecognition(private val context: Context) {
-  fun recognize(bitmap: Bitmap): String {
+  fun recognize(bitmap: Bitmap, includeLayout: Boolean = false): String {
     try {
       val dataDirectory = prepareLanguageData()
       val engine = TessBaseAPI()
@@ -17,8 +18,8 @@ internal class OfflineTextRecognition(private val context: Context) {
         if (!engine.init(dataDirectory.path, "vie+eng", TessBaseAPI.OEM_LSTM_ONLY)) {
           throw IOException("Could not initialize the offline OCR models")
         }
-        val text = read(engine, bitmap, TessBaseAPI.PageSegMode.PSM_AUTO)
-        return text.ifBlank { read(engine, bitmap, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT) }
+        val text = read(engine, bitmap, TessBaseAPI.PageSegMode.PSM_AUTO, includeLayout)
+        return text.ifBlank { read(engine, bitmap, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT, includeLayout) }
       } finally {
         engine.recycle()
       }
@@ -29,10 +30,28 @@ internal class OfflineTextRecognition(private val context: Context) {
     }
   }
 
-  private fun read(engine: TessBaseAPI, bitmap: Bitmap, mode: Int): String {
+  private fun read(engine: TessBaseAPI, bitmap: Bitmap, mode: Int, includeLayout: Boolean): String {
     engine.pageSegMode = mode
     engine.setImage(bitmap)
-    return engine.getUTF8Text().orEmpty().trim()
+    val text = engine.getUTF8Text().orEmpty().trim()
+    if (!includeLayout || text.isEmpty()) return text
+    val iterator = engine.resultIterator ?: return ""
+    val words = mutableListOf<OcrWord>()
+    val level = TessBaseAPI.PageIteratorLevel.RIL_WORD
+    try {
+      iterator.begin()
+      do {
+        val bounds = iterator.getBoundingBox(level)?.takeIf { it.size == 4 }?.let {
+          Rect(it[0], it[1], it[2], it[3])
+        } ?: continue
+        OcrWord.fromImage(
+          iterator.getUTF8Text(level).orEmpty(), null, bounds, bitmap.width, bitmap.height
+        )?.let(words::add)
+      } while (iterator.next(level))
+    } finally {
+      iterator.delete()
+    }
+    return OcrWord.encode(words)
   }
 
   private fun prepareLanguageData(): File = synchronized(languageDataLock) {

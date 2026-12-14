@@ -9,7 +9,7 @@ type NativeDocumentOutput = {
   enhanceDocumentPhoto(uri: string, mode: FilteredDocument): Promise<string>;
   documentFilterPreviews(uri: string): Promise<FilterPreviews>;
   createDocumentPdf(images: string[], name: string): Promise<string>;
-  createSearchableDocumentPdf(images: string[], name: string, texts: string[]): Promise<string>;
+  createSearchableDocumentPdf(images: string[], name: string, layouts: string[]): Promise<string>;
   prepareDocumentJpeg(uri: string): Promise<string>;
   saveDocumentJpeg(uri: string, name: string): Promise<void>;
   saveDocumentPdf(uri: string, name: string): Promise<boolean>;
@@ -27,9 +27,9 @@ export async function documentFilterPreviews(uri: string) {
   return documentOutput().documentFilterPreviews(uri);
 }
 
-export function createDocumentPdf(images: string[], name: string, texts?: string[]) {
+export function createDocumentPdf(images: string[], name: string, layouts?: string[]) {
   const native = documentOutput();
-  return texts ? native.createSearchableDocumentPdf(images, name, texts) : native.createDocumentPdf(images, name);
+  return layouts ? native.createSearchableDocumentPdf(images, name, layouts) : native.createDocumentPdf(images, name);
 }
 
 export function saveDocumentPdf(uri: string, name: string) {

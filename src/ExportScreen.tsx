@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Image, Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { createDocumentPdf, pdfFileName, prepareDocumentJpeg, saveDocumentPdf } from './documentOutput';
-import { describeRecognitionError, recognizeDocumentText } from './documentText';
+import { describeRecognitionError, recognizeDocumentLayout, type OcrEngine } from './documentText';
 import { galleryFileName, saveGalleryJpeg } from './galleryExport';
 import { useAppearance, useStyles } from './AppearanceProvider';
 import { radius, space, type, type Colors } from './theme';
@@ -20,9 +20,9 @@ const formats = [
   { value: 'pdf', label: 'PDF', icon: 'document-text-outline', hint: 'Gộp các trang đã chọn' },
 ] as const;
 
-export default function ExportScreen({ images, pageTexts, onBack, documentName }: {
+export default function ExportScreen({ images, ocrEngines, onBack, documentName }: {
   images: string[];
-  pageTexts?: (string | undefined)[];
+  ocrEngines?: (OcrEngine | undefined)[];
   onBack: () => void;
   documentName?: string;
 }) {
@@ -48,7 +48,7 @@ export default function ExportScreen({ images, pageTexts, onBack, documentName }
   const [notice, setNotice] = useState<{ message: string; error?: boolean; settings?: boolean }>();
   const exporting = useRef(false);
   const pdf = useRef<{ key: string; uri: string } | null>(null);
-  const exportTexts = useRef(new Map<number, string>());
+  const exportLayouts = useRef(new Map<number, string>());
   const jpegs = useRef(new Map<string, string>());
   const fileName = pdfFileName(name);
   const isPdf = format === 'pdf';
@@ -120,13 +120,13 @@ export default function ExportScreen({ images, pageTexts, onBack, documentName }
     return uri;
   }
 
-  async function collectPdfText() {
-    const missing = pdfSelection.filter(({ index }) => pageTexts?.[index] === undefined && !exportTexts.current.has(index));
+  async function collectPdfLayouts() {
+    const missing = pdfSelection.filter(({ index }) => !exportLayouts.current.has(index));
     for (const [position, { index }] of missing.entries()) {
       setOcrProgress({ current: position + 1, total: missing.length });
       try {
-        const { text } = await recognizeDocumentText(images[index]!);
-        exportTexts.current.set(index, text);
+        const layout = await recognizeDocumentLayout(images[index]!, ocrEngines?.[index]);
+        exportLayouts.current.set(index, layout);
       } catch (error) {
         setNotice({
           message: t('Không thể tạo lớp chữ cho trang {0}. {1}', index + 1, describeRecognitionError(error, t)),
@@ -135,12 +135,12 @@ export default function ExportScreen({ images, pageTexts, onBack, documentName }
         return;
       }
     }
-    const texts = pdfSelection.map(({ index }) => pageTexts?.[index] ?? exportTexts.current.get(index) ?? '');
-    if (texts.every((text) => !text.trim())) {
+    const layouts = pdfSelection.map(({ index }) => exportLayouts.current.get(index) ?? '');
+    if (layouts.every((layout) => !layout)) {
       setNotice({ message: t('Không tìm thấy chữ trong các trang đã chọn. Bạn có thể tắt lớp chữ để xuất PDF ảnh.'), error: true });
       return;
     }
-    return texts;
+    return layouts;
   }
 
   async function exportDocument(action: ExportAction) {
@@ -156,12 +156,12 @@ export default function ExportScreen({ images, pageTexts, onBack, documentName }
         return;
       }
       if (isPdf && fileName) {
-        const texts = searchable ? await collectPdfText() : undefined;
+        const layouts = searchable ? await collectPdfLayouts() : undefined;
         setOcrProgress(undefined);
-        if (searchable && !texts) return;
+        if (searchable && !layouts) return;
         const existing = pdf.current;
-        const key = JSON.stringify([fileName, pdfImages, texts]);
-        const uri = existing?.key === key ? existing.uri : await createDocumentPdf(pdfImages, fileName, texts);
+        const key = JSON.stringify([fileName, pdfImages, layouts]);
+        const uri = existing?.key === key ? existing.uri : await createDocumentPdf(pdfImages, fileName, layouts);
         pdf.current = { key, uri };
         if (action === 'save') {
           const saved = await saveDocumentPdf(uri, fileName);
