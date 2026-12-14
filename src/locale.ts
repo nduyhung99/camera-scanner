@@ -267,6 +267,9 @@ const english = {
   "Lưu phân loại": "Save organization",
   "Không lưu được phân loại. Hãy thử lại.": "Could not save the organization changes. Try again.",
   "Xóa bộ lọc": "Clear filters",
+  "Mở rộng thư mục {0}": "Expand folder {0}",
+  "Thu gọn thư mục {0}": "Collapse folder {0}",
+  "Thư mục trống": "Empty folder",
 } as const;
 
 export type Language = 'vi' | 'en';

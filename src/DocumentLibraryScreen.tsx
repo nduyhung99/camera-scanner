@@ -14,18 +14,24 @@ function searchKey(value: string) {
   return value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ');
 }
 
+type DocumentRow = { kind: 'document'; document: StoredDocument; page?: number; nested?: boolean };
+type FolderRow = { kind: 'folder'; folder: DocumentFolder; count: number; expanded: boolean; expansionKey: string };
+type LibraryRow = DocumentRow | FolderRow;
+
 export default function DocumentLibraryScreen({
-  documents, folders, filters, loading, error, onFilter, onFolders, onRetry, onOpen, onScan,
+  documents, folders, filters, folderExpansion, loading, error, onFilter, onFolderExpansion, onFolders, onRetry, onOpen, onScan,
 }: {
   documents: StoredDocument[];
   folders: DocumentFolder[];
   filters: LibraryFilters;
+  folderExpansion: Record<string, boolean>;
   loading: boolean;
   error: boolean;
   onRetry: () => void;
   onOpen: (id: string, pageIndex?: number) => void;
   onScan: () => void;
   onFilter: (changes: Partial<LibraryFilters>) => void;
+  onFolderExpansion: (key: string, expanded: boolean) => void;
   onFolders: () => void;
 }) {
   const { t, colors, preferences } = useAppearance();
@@ -57,6 +63,27 @@ export default function DocumentLibraryScreen({
     const index = texts.findIndex((text) => text.includes(query));
     return index >= 0 ? [{ document, page: index + 1 }] : [];
   });
+  const grouped = new Map<string, DocumentRow[]>();
+  const unfiled: DocumentRow[] = [];
+  for (const result of results) {
+    const id = result.document.folderId;
+    if (id && folderNames.has(id)) {
+      const pages = grouped.get(id) ?? [];
+      pages.push({ kind: 'document', ...result, nested: true });
+      grouped.set(id, pages);
+    } else {
+      unfiled.push({ kind: 'document', ...result });
+    }
+  }
+  const rows = folders.flatMap<LibraryRow>((folder) => {
+    const children = grouped.get(folder.id) ?? [];
+    if (filterActive && !children.length) return [];
+    const expansionKey = (filterActive ? 'matches:' : 'library:') + folder.id;
+    const expanded = folderExpansion[expansionKey] ?? filterActive;
+    const row: FolderRow = { kind: 'folder', folder, expanded, expansionKey, count: children.length };
+    return expanded ? [row, ...children] : [row];
+  });
+  rows.push(...unfiled);
 
   return (
     <View style={styles.screen}>
@@ -103,8 +130,11 @@ export default function DocumentLibraryScreen({
         </View>
       ) : (
         <FlatList
-          data={results} keyExtractor={({ document }) => document.id} keyboardShouldPersistTaps="handled"
-          style={styles.screen} contentContainerStyle={results.length ? styles.list : styles.center}
+          data={rows} keyExtractor={(row) => row.kind === 'folder' ? 'folder:' + row.folder.id : row.document.id}
+          keyboardShouldPersistTaps="handled" style={styles.screen} contentContainerStyle={rows.length ? styles.list : styles.center}
+          ListFooterComponent={!filterActive && !documents.length && rows.length ? (
+            <ActionButton label={t('Quét tài liệu')} icon="scan-outline" primary onPress={onScan} />
+          ) : undefined}
           ListEmptyComponent={filterActive ? (
             <View style={styles.empty}>
               <Text style={ui.body}>{t('Không tìm thấy tài liệu phù hợp.')}</Text>
@@ -117,21 +147,39 @@ export default function DocumentLibraryScreen({
               <ActionButton label={t('Quét tài liệu')} primary icon="scan-outline" onPress={onScan} />
             </View>
           )}
-          renderItem={({ item: { document: item, page } }) => (
+          renderItem={({ item: row }) => row.kind === 'folder' ? (
             <Pressable
-              accessibilityRole="button" accessibilityLabel={t('{0}, {1} trang', item.title, item.pages.length)}
-              onPress={() => onOpen(item.id, page ? page - 1 : undefined)}
-              style={({ pressed }) => [ui.card, styles.row, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={t(row.expanded ? 'Thu gọn thư mục {0}' : 'Mở rộng thư mục {0}', row.folder.name)}
+              accessibilityState={{ expanded: row.expanded }}
+              onPress={() => onFolderExpansion(row.expansionKey, !row.expanded)}
+              style={({ pressed }) => [styles.folderRow, row.expanded && styles.folderExpanded, pressed && styles.pressed]}
             >
-              <Image source={{ uri: item.pages[0]?.uri }} resizeMode="contain" resizeMethod="resize" style={styles.cover} />
-              <View style={styles.summary}>
-                <Text numberOfLines={2} style={styles.title}>{item.title}</Text>
-                <Text style={ui.body}>{t('{0} trang', item.pages.length)} · {formatDate.format(item.updatedAt)}</Text>
-                {item.folderId && folderNames.has(item.folderId) ? <Text numberOfLines={1} style={ui.body}>{folderNames.get(item.folderId)}</Text> : null}
-                {item.tags.length ? <Text numberOfLines={1} style={styles.match}>{item.tags.join(' · ')}</Text> : null}
-                {page ? <Text style={styles.match}>{t('Khớp nội dung trang {0}', page)}</Text> : null}
+              <View style={styles.folderIcon}>
+                <Ionicons name={row.expanded ? 'folder-open-outline' : 'folder-outline'} color={colors.accent} size={22} />
               </View>
-              {item.favorite ? <Ionicons name="star" size={18} color={colors.accent} accessibilityLabel={t('Yêu thích')} /> : null}
+              <View style={styles.summary}>
+                <Text numberOfLines={2} style={styles.title}>{row.folder.name}</Text>
+                <Text style={ui.body}>
+                  {row.expanded && row.count === 0 ? t('Thư mục trống') : t('{0} tài liệu', row.count)}
+                </Text>
+              </View>
+              <Ionicons name={row.expanded ? 'chevron-down' : 'chevron-forward'} color={colors.accent} size={22} />
+            </Pressable>
+          ) : (
+            <Pressable
+              accessibilityRole="button" accessibilityLabel={t('{0}, {1} trang', row.document.title, row.document.pages.length)}
+              onPress={() => onOpen(row.document.id, row.page ? row.page - 1 : undefined)}
+              style={({ pressed }) => [ui.card, styles.row, row.nested && styles.nested, pressed && styles.pressed]}
+            >
+              <Image source={{ uri: row.document.pages[0]?.uri }} resizeMode="contain" resizeMethod="resize" style={styles.cover} />
+              <View style={styles.summary}>
+                <Text numberOfLines={2} style={styles.title}>{row.document.title}</Text>
+                <Text style={ui.body}>{t('{0} trang', row.document.pages.length)} · {formatDate.format(row.document.updatedAt)}</Text>
+                {row.document.tags.length ? <Text numberOfLines={1} style={styles.match}>{row.document.tags.join(' · ')}</Text> : null}
+                {row.page ? <Text style={styles.match}>{t('Khớp nội dung trang {0}', row.page)}</Text> : null}
+              </View>
+              {row.document.favorite ? <Ionicons name="star" size={18} color={colors.accent} accessibilityLabel={t('Yêu thích')} /> : null}
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
             </Pressable>
           )}
@@ -171,6 +219,16 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.md, padding: space.xl },
   empty: { alignItems: 'center', gap: space.lg },
   row: { flexDirection: 'row', alignItems: 'center' },
+  folderRow: {
+    flexDirection: 'row', alignItems: 'center', minHeight: 66, padding: space.md, gap: space.md,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md,
+  },
+  folderExpanded: { borderColor: colors.accent },
+  folderIcon: {
+    width: 42, height: 42, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.accentSoft, borderRadius: radius.sm,
+  },
+  nested: { marginLeft: space.lg },
   cover: { width: 54, height: 70, borderRadius: radius.sm, backgroundColor: colors.field },
   summary: { flex: 1 },
   title: { fontWeight: '800', color: colors.text, fontSize: type.body },

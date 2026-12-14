@@ -64,6 +64,7 @@ function AppContent() {
   const [documents, setDocuments] = useState<StoredDocument[]>([]);
   const [folders, setFolders] = useState<DocumentFolder[]>([]);
   const [libraryFilters, setLibraryFilters] = useState(defaultLibraryFilters);
+  const [folderExpansion, setFolderExpansion] = useState<Record<string, boolean>>({});
   const [showFolders, setShowFolders] = useState(false);
   const [organizing, setOrganizing] = useState(false);
   const [libraryStatus, setLibraryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -465,7 +466,8 @@ function AppContent() {
           <DocumentFoldersScreen folders={folders} onSave={saveFolder} onRemove={removeFolder}
             onBack={() => setShowFolders(false)} />
         ) : tab === 'library' ? (
-          <DocumentLibraryScreen documents={documents} folders={folders} filters={libraryFilters}
+          <DocumentLibraryScreen documents={documents} folders={folders} filters={libraryFilters} folderExpansion={folderExpansion}
+            onFolderExpansion={(key, expanded) => setFolderExpansion((previous) => ({ ...previous, [key]: expanded }))}
             onFilter={(changes) => setLibraryFilters((previous) => ({ ...previous, ...changes }))}
             onFolders={() => setShowFolders(true)} loading={libraryStatus === 'loading'}
             error={libraryStatus === 'error'} onRetry={() => {

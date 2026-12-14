@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Alert, BackHandler, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Alert, BackHandler, FlatList, Keyboard, KeyboardAvoidingView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useAppearance, useStyles } from './AppearanceProvider';
 import { libraryLabelKey, maxFolderNameLength, type DocumentFolder } from './documentLibrary';
@@ -16,6 +16,7 @@ export default function DocumentFoldersScreen({ folders, onSave, onRemove, onBac
   const { t, colors } = useAppearance();
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [name, setName] = useState('');
   const [editing, setEditing] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -46,6 +47,7 @@ export default function DocumentFoldersScreen({ folders, onSave, onRemove, onBac
     try {
       await onSave(name, editing);
       resetForm();
+      Keyboard.dismiss();
     } catch {
       setError('Không lưu được thư mục. Hãy thử lại.');
     } finally {
@@ -68,8 +70,19 @@ export default function DocumentFoldersScreen({ folders, onSave, onRemove, onBac
   }
 
   return (
-    <View style={styles.screen}>
+    <KeyboardAvoidingView behavior="padding" style={styles.screen}>
       <ScreenHeader title={t('Quản lý thư mục')} onBack={() => { if (!busy) onBack(); }} />
+      <View style={styles.form}>
+        <TextInput ref={inputRef} value={name} onChangeText={setName} editable={!busy} maxLength={maxFolderNameLength}
+          accessibilityLabel={t('Tên thư mục')} placeholder={t('Nhập tên thư mục')} placeholderTextColor={colors.muted}
+          returnKeyType="done" onSubmitEditing={() => void save()} style={styles.input} />
+        {error ? <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text> : null}
+        <View style={styles.row}>
+          {editing ? <ActionButton label={t('Hủy')} disabled={busy} onPress={() => { resetForm(); Keyboard.dismiss(); }} /> : null}
+          <ActionButton label={editing ? t('Lưu tên thư mục') : t('Tạo thư mục')} primary icon={editing ? 'checkmark-outline' : 'add-outline'}
+            busy={busy} disabled={!name.trim()} style={styles.action} onPress={() => void save()} />
+        </View>
+      </View>
       <FlatList data={folders} keyExtractor={(folder) => folder.id} style={styles.screen}
         contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled"
         ListEmptyComponent={<Text style={ui.body}>{t('Chưa có thư mục.')}</Text>}
@@ -78,7 +91,7 @@ export default function DocumentFoldersScreen({ folders, onSave, onRemove, onBac
             <Text accessibilityRole="header" style={ui.heading}>{item.name}</Text>
             <View style={styles.row}>
               <ActionButton label={t('Đổi tên')} icon="create-outline" disabled={busy} style={styles.action}
-                onPress={() => { setEditing(item.id); setName(item.name); setError(undefined); }} />
+                onPress={() => { setEditing(item.id); setName(item.name); setError(undefined); inputRef.current?.focus(); }} />
               <ActionButton label={t('Xóa thư mục')} icon="trash-outline" disabled={busy} style={styles.action}
                 onPress={() => Alert.alert(t('Xóa thư mục {0}?', item.name), t('Tài liệu trong thư mục sẽ chuyển về mục Chưa phân thư mục.'), [
                   { text: t('Hủy'), style: 'cancel' },
@@ -88,23 +101,13 @@ export default function DocumentFoldersScreen({ folders, onSave, onRemove, onBac
           </View>
         )}
       />
-      <View style={ui.footer}>
-        <TextInput value={name} onChangeText={setName} editable={!busy} maxLength={maxFolderNameLength}
-          accessibilityLabel={t('Tên thư mục')} placeholder={t('Nhập tên thư mục')} placeholderTextColor={colors.muted}
-          returnKeyType="done" onSubmitEditing={() => void save()} style={styles.input} />
-        {error ? <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text> : null}
-        <View style={styles.row}>
-          {editing ? <ActionButton label={t('Hủy')} disabled={busy} onPress={resetForm} /> : null}
-          <ActionButton label={editing ? t('Lưu tên thư mục') : t('Tạo thư mục')} primary icon={editing ? 'checkmark-outline' : 'add-outline'}
-            busy={busy} disabled={!name.trim()} style={styles.action} onPress={() => void save()} />
-        </View>
-      </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1 },
+  form: { paddingHorizontal: space.lg, paddingBottom: space.sm, gap: space.sm },
   list: { padding: space.lg, gap: space.md },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   action: { flexGrow: 1 },
