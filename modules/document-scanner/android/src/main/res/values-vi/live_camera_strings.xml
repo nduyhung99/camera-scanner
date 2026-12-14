@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_camera_cancel">Hủy</string>
+    <string name="live_camera_title">Quét tài liệu</string>
+    <string name="live_camera_opening">Đang mở camera…</string>
+    <string name="live_camera_adjust">Chỉnh khung</string>
+    <string name="live_camera_shutter">Chụp</string>
+    <string name="live_camera_hold">Giữ trọn tài liệu trong khung và giữ máy yên để tự chụp.</string>
+    <string name="live_camera_detected">Đã thấy viền. Bạn có thể chụp hoặc chỉnh khung.</string>
+    <string name="live_camera_use_shutter">Hãy bấm Chụp để chụp tài liệu.</string>
+    <string name="live_camera_place_auto">Đưa tài liệu vào khung hình để tự chụp.</string>
+    <string name="live_camera_place">Đưa tài liệu vào khung hình</string>
+    <string name="live_camera_detect">Bắt viền</string>
+    <string name="live_camera_drag">Kéo các góc, rồi giữ điện thoại yên khi chụp.</string>
+    <string name="live_camera_capturing">Đang chụp…</string>
+    <string name="live_camera_failure">Không chụp được ảnh. Hãy thử lại.</string>
+    <string name="live_camera_corner_top_left">Góc trên trái</string>
+    <string name="live_camera_corner_top_right">Góc trên phải</string>
+    <string name="live_camera_corner_bottom_right">Góc dưới phải</string>
+    <string name="live_camera_corner_bottom_left">Góc dưới trái</string>
+    <string name="live_camera_move_left">Dịch sang trái</string>
+    <string name="live_camera_move_right">Dịch sang phải</string>
+    <string name="live_camera_move_up">Dịch lên</string>
+    <string name="live_camera_move_down">Dịch xuống</string>
+</resources>

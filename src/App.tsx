@@ -13,7 +13,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import AboutScreen from './AboutScreen';
-import CameraSettingsScreen from './CameraSettingsScreen';
+import SettingsScreen from './SettingsScreen';
 import { captureDocument } from './capture';
 import CropScreen from './CropScreen';
 import DocumentLibraryScreen from './DocumentLibraryScreen';
@@ -29,8 +29,9 @@ import { prepareDocumentPhoto, type DocumentPhoto } from './documentCrop';
 import { supportsDocumentText } from './documentText';
 import SavedDocumentScreen from './SavedDocumentScreen';
 import { scanDocument } from './scanner';
-import { colors, radius, space, type } from './theme';
-import { ActionButton, AppTabs, ChoiceDialog, ScreenHeader, ui, type AppTab } from './ui';
+import { AppearanceProvider, useAppearance, useStyles } from './AppearanceProvider';
+import { radius, space, type, type Colors } from './theme';
+import { ActionButton, AppTabs, ChoiceDialog, ScreenHeader, useUiStyles, type AppTab } from './ui';
 
 const appIcon = require('../assets/icon.png');
 
@@ -44,6 +45,13 @@ type CaptureMode = 'scanner' | 'camera';
 const hasCameraChoice = Platform.OS === 'android';
 
 export default function App() {
+  return <AppearanceProvider><AppContent /></AppearanceProvider>;
+}
+
+function AppContent() {
+  const { t, dark, preferences } = useAppearance();
+  const styles = useStyles(createStyles);
+  const ui = useUiStyles();
   const [tab, setTab] = useState<AppTab>('scan');
   const [documents, setDocuments] = useState<StoredDocument[]>([]);
   const [libraryStatus, setLibraryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -90,7 +98,7 @@ export default function App() {
 
   function openCameraSettings() {
     void Linking.openSettings().catch(() => {
-      setMessage('Không thể mở Cài đặt. Hãy bật quyền Camera trong cài đặt ứng dụng.');
+      setMessage(t('Không thể mở Cài đặt. Hãy bật quyền Camera trong cài đặt ứng dụng.'));
     });
   }
 
@@ -133,18 +141,18 @@ export default function App() {
 
     const usedCamera = mode === 'camera';
     try {
-      const result = usedCamera ? await captureDocument() : await scanDocument();
+      const result = usedCamera ? await captureDocument(preferences.language) : await scanDocument();
 
       if (result.status === 'permission-denied') {
         setMessage(result.canAskAgain
-          ? 'Hãy cho phép dùng camera để chụp trang tài liệu.'
-          : 'Hãy bật quyền Camera cho Camera Scanner trong Cài đặt.');
+          ? t('Hãy cho phép dùng camera để chụp trang tài liệu.')
+          : t('Hãy bật quyền Camera cho Camera Scanner trong Cài đặt.'));
         setShowCameraSettings(!result.canAskAgain);
         return;
       }
 
       if (result.status === 'cancel') {
-        setMessage(usedCamera ? 'Đã hủy chụp ảnh.' : 'Đã hủy phiên quét.');
+        setMessage(usedCamera ? t('Đã hủy chụp ảnh.') : t('Đã hủy phiên quét.'));
         return;
       }
 
@@ -157,26 +165,26 @@ export default function App() {
           });
           setMessage(undefined);
         } catch {
-          setMessage('Không thể mở ảnh để chỉnh bốn góc. Hãy thử chụp lại.');
+          setMessage(t('Không thể mở ảnh để chỉnh bốn góc. Hãy thử chụp lại.'));
         }
         return;
       }
 
       if (!result.scannedImages?.length) {
-        setMessage('Phiên quét chưa có trang nào. Bạn có thể thử lại.');
+        setMessage(t('Phiên quét chưa có trang nào. Bạn có thể thử lại.'));
         return;
       }
 
       await finishCapture(result.scannedImages, target);
     } catch (error) {
       if (usedCamera) {
-        setMessage('Không thể mở camera của thiết bị. Hãy kiểm tra camera và thử lại.');
+        setMessage(t('Không thể mở camera của thiết bị. Hãy kiểm tra camera và thử lại.'));
       } else if (getErrorCode(error) === 'ERR_SCAN_RESULT') {
-        setMessage('Không thể đọc bản quét. Bạn có thể quét lại tài liệu.');
+        setMessage(t('Không thể đọc bản quét. Bạn có thể quét lại tài liệu.'));
       } else if (Platform.OS === 'ios') {
-        setMessage('Không thể mở trình quét. Hãy kiểm tra quyền camera trong Cài đặt và thử lại.');
+        setMessage(t('Không thể mở trình quét. Hãy kiểm tra quyền camera trong Cài đặt và thử lại.'));
       } else {
-        setMessage('Không thể mở Google ML Kit. Hãy thử lại hoặc chọn Camera tùy chỉnh.');
+        setMessage(t('Không thể mở Google ML Kit. Hãy thử lại hoặc chọn Camera tùy chỉnh.'));
       }
     } finally {
       scanInProgress.current = false;
@@ -221,12 +229,12 @@ export default function App() {
     setMessage(undefined);
     const updated = await mutate(() => appendDocumentPages(id, images), () => {
       setFailedAppends((previous) => ({ ...previous, [id]: images }));
-      setMessage('Không thể lưu trang mới. Bạn có thể thử lại.');
+      setMessage(t('Không thể lưu trang mới. Bạn có thể thử lại.'));
     });
     if (updated) {
       upsertDocument(updated);
       forgetAppend(id);
-      setMessage(`Đã thêm ${images.length} trang.`);
+      setMessage(t('Đã thêm {0} trang.', images.length));
     }
   }
 
@@ -241,7 +249,7 @@ export default function App() {
       id,
       images: target.append && previous ? [...previous.images, ...images] : images,
     }));
-    if (target.append) setMessage('Đã thêm trang vào bản quét.');
+    if (target.append) setMessage(t('Đã thêm trang vào bản quét.'));
   }
 
   function requestName(request: 'new' | 'rename') {
@@ -255,27 +263,27 @@ export default function App() {
     const operation = creating && session ? () => saveNewDocument(title, session.images)
       : activeDocument ? () => renameDocument(activeDocument.id, title) : undefined;
     if (!operation) return;
-    const document = await mutate(operation, () => setNameError('Không thể lưu tài liệu. Hãy thử lại.'));
+    const document = await mutate(operation, () => setNameError(t('Không thể lưu tài liệu. Hãy thử lại.')));
     if (document) {
       upsertDocument(document);
       if (creating) setSession(null);
       setTab('library');
       setActiveId(document.id);
       setNameRequest(undefined);
-      setMessage(creating ? 'Đã lưu tài liệu.' : undefined);
+      setMessage(creating ? t('Đã lưu tài liệu.') : undefined);
     }
   }
 
   async function editPages(operation: () => Promise<StoredDocument>) {
     setMessage(undefined);
-    const document = await mutate(operation, () => setMessage('Không thể cập nhật trang. Hãy thử lại.'));
+    const document = await mutate(operation, () => setMessage(t('Không thể cập nhật trang. Hãy thử lại.')));
     if (document) upsertDocument(document);
   }
 
   async function removeDocument(id: string) {
     setMessage(undefined);
     const removed = await mutate(async () => { await deleteDocument(id); return true; },
-      () => setMessage('Không thể xóa tài liệu. Hãy thử lại.'));
+      () => setMessage(t('Không thể xóa tài liệu. Hãy thử lại.')));
     if (removed) {
       forgetAppend(id);
       setDocuments((previous) => previous.filter((document) => document.id !== id));
@@ -285,7 +293,7 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
       <SafeAreaView style={styles.screen}>
         {pendingEnhancement ? (
           <EnhanceScreen
@@ -293,7 +301,7 @@ export default function App() {
             uri={pendingEnhancement.uri}
             onCancel={() => {
               setPendingEnhancement(null);
-              setMessage('Đã hủy thêm trang.');
+              setMessage(t('Đã hủy thêm trang.'));
             }}
             onConfirm={(uri) => {
               const target = pendingEnhancement.target;
@@ -306,7 +314,7 @@ export default function App() {
             photo={pendingCrop.photo}
             onCancel={() => {
               setPendingCrop(null);
-              setMessage('Đã hủy chỉnh trang.');
+              setMessage(t('Đã hủy chỉnh trang.'));
             }}
             onConfirm={(uri) => {
               setPendingEnhancement({ uri, target: pendingCrop.target });
@@ -335,7 +343,7 @@ export default function App() {
               retry: () => void appendPages(activeDocument.id, pendingPages),
               discard: () => {
                 forgetAppend(activeDocument.id);
-                setMessage('Đã bỏ các trang chưa lưu.');
+                setMessage(t('Đã bỏ các trang chưa lưu.'));
               },
             } : undefined}
             onBack={closeDocument} onAdd={() => requestAppend({ append: true, documentId: activeDocument.id })}
@@ -344,7 +352,7 @@ export default function App() {
             onRemovePage={(name) => void editPages(() => removeDocumentPage(activeDocument.id, name))}
             onDelete={() => void removeDocument(activeDocument.id)} />
         ) : tab === 'settings' ? (
-          <CameraSettingsScreen />
+          <SettingsScreen />
         ) : tab === 'info' ? (
           <AboutScreen />
         ) : tab === 'library' ? (
@@ -373,10 +381,10 @@ export default function App() {
                 ListHeaderComponent={
                   <View style={styles.headerRow}>
                     <View>
-                      <Text accessibilityRole="header" style={ui.heading}>Bản quét</Text>
-                      <Text style={ui.body}>{session.images.length} trang</Text>
+                      <Text accessibilityRole="header" style={ui.heading}>{t('Bản quét')}</Text>
+                      <Text style={ui.body}>{t('{0} trang', session.images.length)}</Text>
                     </View>
-                    <ActionButton label="Xuất" icon="share-outline" disabled={scanning}
+                    <ActionButton label={t('Xuất')} icon="share-outline" disabled={scanning}
                       onPress={() => setShowExport(true)} />
                   </View>
                 }
@@ -385,10 +393,8 @@ export default function App() {
             ) : (
               <View style={styles.empty}>
                 <Image source={appIcon} style={styles.documentIcon} accessible={false} />
-                <Text style={ui.heading}>Chưa có bản quét</Text>
-                <Text style={styles.emptyDescription}>
-                  Đặt tài liệu trên mặt phẳng và để lộ cả bốn góc.
-                </Text>
+                <Text style={ui.heading}>{t('Chưa có bản quét')}</Text>
+                <Text style={styles.emptyDescription}>{t('Đặt tài liệu trên mặt phẳng và để lộ cả bốn góc.')}</Text>
               </View>
             )}
 
@@ -397,20 +403,20 @@ export default function App() {
                 <Text accessibilityRole="alert" style={ui.body}>{message}</Text>
               ) : null}
               {showCameraSettings ? (
-                <ActionButton label="Mở Cài đặt" icon="settings-outline" disabled={scanning} onPress={openCameraSettings} />
+                <ActionButton label={t('Mở Cài đặt')} icon="settings-outline" disabled={scanning} onPress={openCameraSettings} />
               ) : null}
               {session ? (
-                <ActionButton primary icon="save-outline" label="Lưu tài liệu" disabled={scanning}
+                <ActionButton primary icon="save-outline" label={t('Lưu tài liệu')} disabled={scanning}
                   onPress={() => requestName('new')} />
               ) : null}
               <ActionButton
                 primary={!session} icon="scan-outline" busy={scanning}
-                label={scanning ? 'Đang quét…' : session ? 'Quét tài liệu mới' : 'Quét tài liệu'}
+                label={scanning ? t('Đang quét…') : session ? t('Quét tài liệu mới') : t('Quét tài liệu')}
                 onPress={() => void scanPages('scanner', { append: false })}
               />
               {hasCameraChoice ? (
                 <ActionButton icon="camera-outline" disabled={scanning}
-                  label={session ? 'Thêm trang' : 'Chụp bằng camera'}
+                  label={session ? t('Thêm trang') : t('Chụp bằng camera')}
                   onPress={() => {
                     if (session) requestAppend({ append: true });
                     else void scanPages('camera', { append: false });
@@ -421,9 +427,9 @@ export default function App() {
         )}
         {topLevel ? <AppTabs active={tab} disabled={scanning || mutating} onChange={selectTab} /> : null}
         {captureChoice ? (
-          <ChoiceDialog title="Chọn cách chụp" onCancel={() => setCaptureChoice(undefined)} choices={[
+          <ChoiceDialog title={t('Chọn cách chụp')} onCancel={() => setCaptureChoice(undefined)} choices={[
             { label: 'Google ML Kit', icon: 'scan-outline', onPress: () => chooseCaptureMode('scanner') },
-            { label: 'Camera tùy chỉnh', icon: 'camera-outline', onPress: () => chooseCaptureMode('camera') },
+            { label: t('Camera tùy chỉnh'), icon: 'camera-outline', onPress: () => chooseCaptureMode('camera') },
           ]} />
         ) : null}
       </SafeAreaView>
@@ -436,16 +442,19 @@ function getErrorCode(error: unknown) {
 }
 
 function ScanPage({ uri, page }: { uri: string; page: number }) {
+  const { t } = useAppearance();
+  const styles = useStyles(createStyles);
+  const ui = useUiStyles();
   const [imageUnavailable, setImageUnavailable] = useState(false);
 
   return (
     <View style={ui.card}>
-      <Text style={styles.pageLabel}>Trang {page}</Text>
+      <Text style={styles.pageLabel}>{t('Trang {0}', page)}</Text>
       {imageUnavailable ? (
-        <Text style={ui.body}>Không thể mở ảnh trang này.</Text>
+        <Text style={ui.body}>{t('Không thể mở ảnh trang này.')}</Text>
       ) : (
         <Image
-          accessibilityLabel={`Ảnh đã quét của trang ${page}`}
+          accessibilityLabel={t('Ảnh đã quét của trang {0}', page)}
           onError={() => setImageUnavailable(true)}
           resizeMode="contain"
           source={{ uri }}
@@ -456,7 +465,7 @@ function ScanPage({ uri, page }: { uri: string; page: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   headerRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: space.sm },
   empty: { flex: 1, padding: space.xl, alignItems: 'center', justifyContent: 'center', gap: space.md },

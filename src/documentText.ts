@@ -1,6 +1,8 @@
 import { requireNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
+import type { Translate } from './locale';
+
 export const supportsDocumentText = Platform.OS === 'android' || Platform.OS === 'ios';
 export const supportsMlKitText = Platform.OS === 'android';
 
@@ -73,21 +75,21 @@ function errorCode(error: unknown) {
     ? error.code : '';
 }
 
-export function describeRecognitionError(error: unknown) {
+export function describeRecognitionError(error: unknown, t: Translate) {
   const code = errorCode(error);
-  if (code === 'ERR_OCR_IMAGE') return 'Không đọc được ảnh đã lưu (OCR-IMAGE).';
-  if (code === 'ERR_OCR_BRIDGE') return 'Không gọi được mô-đun Tesseract (OCR-BRIDGE).';
-  if (code === 'ERR_OCR_FALLBACK_LINKAGE') return 'Không tải được Tesseract (OCR-FALLBACK-LINKAGE).';
-  if (code === 'ERR_OCR_FALLBACK') return 'Tesseract không thể nhận dạng ảnh (OCR-FALLBACK).';
-  if (code === 'ERR_OCR_MLKIT_BRIDGE') return 'Không gọi được mô-đun Google ML Kit (OCR-MLKIT-BRIDGE).';
+  if (code === 'ERR_OCR_IMAGE') return t('Không đọc được ảnh đã lưu (OCR-IMAGE).');
+  if (code === 'ERR_OCR_BRIDGE') return t('Không gọi được mô-đun Tesseract (OCR-BRIDGE).');
+  if (code === 'ERR_OCR_FALLBACK_LINKAGE') return t('Không tải được Tesseract (OCR-FALLBACK-LINKAGE).');
+  if (code === 'ERR_OCR_FALLBACK') return t('Tesseract không thể nhận dạng ảnh (OCR-FALLBACK).');
+  if (code === 'ERR_OCR_MLKIT_BRIDGE') return t('Không gọi được mô-đun Google ML Kit (OCR-MLKIT-BRIDGE).');
   if (code.startsWith('ERR_OCR_MLKIT_')) {
-    const stage = code.includes('_INIT') ? 'khởi tạo bộ nhận dạng' : 'xử lý ảnh';
+    const stage = code.includes('_INIT') ? t('khởi tạo bộ nhận dạng') : t('xử lý ảnh');
     const diagnostic = code.slice(4).replaceAll('_', '-');
-    return `Google ML Kit không thể ${stage} (${diagnostic}).`;
+    return t('Google ML Kit không thể {0} ({1}).', stage, diagnostic);
   }
-  if (code === 'ERR_OCR_ENGINE_LINKAGE') return 'Không tải được bộ nhận dạng trên thiết bị (OCR-LINKAGE).';
+  if (code === 'ERR_OCR_ENGINE_LINKAGE') return t('Không tải được bộ nhận dạng trên thiết bị (OCR-LINKAGE).');
   const engineStatus = /^ERR_OCR_ENGINE_(\d+)$/.exec(code)?.[1];
-  if (engineStatus === '14') return 'Bộ nhận dạng chưa sẵn sàng. Hãy thử lại (OCR-14).';
-  if (engineStatus) return `Bộ nhận dạng không thể xử lý ảnh (OCR-${engineStatus}).`;
-  return 'Không thể chạy bộ nhận dạng trên thiết bị (OCR-ENGINE).';
+  if (engineStatus === '14') return t('Bộ nhận dạng chưa sẵn sàng. Hãy thử lại (OCR-14).');
+  if (engineStatus) return t('Bộ nhận dạng không thể xử lý ảnh (OCR-{0}).', engineStatus);
+  return t('Không thể chạy bộ nhận dạng trên thiết bị (OCR-ENGINE).');
 }

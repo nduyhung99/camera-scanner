@@ -6,8 +6,9 @@ import { BackHandler, Image, Keyboard, Linking, Platform, Pressable, ScrollView,
 
 import { createDocumentPdf, pdfFileName, prepareDocumentJpeg, saveDocumentPdf } from './documentOutput';
 import { galleryFileName, saveGalleryJpeg } from './galleryExport';
-import { colors, radius, space, type } from './theme';
-import { ActionButton, ScreenHeader, ui } from './ui';
+import { useAppearance, useStyles } from './AppearanceProvider';
+import { radius, space, type, type Colors } from './theme';
+import { ActionButton, ScreenHeader, useUiStyles } from './ui';
 
 type Format = 'pdf' | 'jpg';
 type ExportAction = 'save' | 'save-all' | 'share';
@@ -19,6 +20,9 @@ const formats = [
 ] as const;
 
 export default function ExportScreen({ images, onBack, documentName }: { images: string[]; onBack: () => void; documentName?: string }) {
+  const { t, colors } = useAppearance();
+  const styles = useStyles(createStyles);
+  const ui = useUiStyles();
   const canExportPdf = Platform.OS === 'android';
   const [format, setFormat] = useState<Format>('jpg');
   const [name, setName] = useState(() => {
@@ -26,7 +30,7 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
     const now = new Date();
     const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
     const time = [now.getHours(), now.getMinutes()].map((part) => String(part).padStart(2, '0')).join('-');
-    return `Tài liệu ${date} ${time}`;
+    return t('Tài liệu {0} {1}', date, time);
   });
   const [multiple, setMultiple] = useState(false);
   const [selection, setSelection] = useState(() => new Set(images.length ? [0] : []));
@@ -42,7 +46,7 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
   const allPages = images.map((_, index) => index);
   const pdfImages = pdfPages.filter(({ included }) => included).map(({ index }) => images[index]!);
   const sharePage = Array.from(selection).at(-1);
-  const destination = Platform.OS === 'android' ? 'DCIM/Camera Scanner' : 'thư viện Ảnh';
+  const destination = Platform.OS === 'android' ? 'DCIM/Camera Scanner' : t('thư viện Ảnh');
 
   function goBack() {
     if (!exporting.current) onBack();
@@ -115,7 +119,7 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
     Keyboard.dismiss();
     try {
       if (action === 'share' && !await Sharing.isAvailableAsync()) {
-        setNotice({ message: 'Thiết bị không hỗ trợ chia sẻ. Bạn vẫn có thể lưu tệp.', error: true });
+        setNotice({ message: t('Thiết bị không hỗ trợ chia sẻ. Bạn vẫn có thể lưu tệp.'), error: true });
         return;
       }
       if (isPdf && fileName) {
@@ -125,20 +129,20 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
         pdf.current = { key, uri };
         if (action === 'save') {
           const saved = await saveDocumentPdf(uri, fileName);
-          if (saved) setToast({ message: 'Đã lưu tệp PDF.' });
-          else setNotice({ message: 'Đã hủy lưu PDF.' });
+          if (saved) setToast({ message: t('Đã lưu tệp PDF.') });
+          else setNotice({ message: t('Đã hủy lưu PDF.') });
         } else {
-          await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Chia sẻ PDF' });
+          await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: t('Chia sẻ PDF') });
         }
       } else if (action === 'share') {
         if (sharePage === undefined) return;
-        await Sharing.shareAsync(await jpegFor(sharePage), { mimeType: 'image/jpeg', UTI: 'public.jpeg', dialogTitle: 'Chia sẻ ảnh' });
+        await Sharing.shareAsync(await jpegFor(sharePage), { mimeType: 'image/jpeg', UTI: 'public.jpeg', dialogTitle: t('Chia sẻ ảnh') });
       } else {
         if (Platform.OS === 'ios' || (Platform.OS === 'android' && Number(Platform.Version) < 29)) {
           const permission = await requestPermissionsAsync(true);
           if (!permission.granted) {
             setNotice({
-              message: 'Hãy cho phép lưu ảnh vào thư viện để dùng tính năng này.',
+              message: t('Hãy cho phép lưu ảnh vào thư viện để dùng tính năng này.'),
               error: true,
               settings: !permission.canAskAgain,
             });
@@ -157,19 +161,19 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
           }
         }
         if (savedCount === indices.length) {
-          setToast({ message: `Đã lưu ${savedCount} ảnh vào ${destination}.` });
+          setToast({ message: t('Đã lưu {0} ảnh vào {1}.', savedCount, destination) });
         } else if (savedCount) {
-          setToast({ message: `Đã lưu ${savedCount}/${indices.length} ảnh vào ${destination}.`, partial: true });
+          setToast({ message: t('Đã lưu {0}/{1} ảnh vào {2}.', savedCount, indices.length, destination), partial: true });
         } else {
-          setNotice({ message: 'Không thể lưu ảnh. Hãy kiểm tra bản quét và thử lại.', error: true });
+          setNotice({ message: t('Không thể lưu ảnh. Hãy kiểm tra bản quét và thử lại.'), error: true });
         }
       }
     } catch {
       if (isPdf) pdf.current = null;
       else jpegs.current.clear();
       setNotice({
-        message: isPdf ? 'Không thể xuất PDF. Hãy kiểm tra bản quét rồi thử lại.'
-          : 'Không thể xuất ảnh. Hãy kiểm tra bản quét rồi thử lại.',
+        message: isPdf ? t('Không thể xuất PDF. Hãy kiểm tra bản quét rồi thử lại.')
+          : t('Không thể xuất ảnh. Hãy kiểm tra bản quét rồi thử lại.'),
         error: true,
       });
     } finally {
@@ -180,7 +184,7 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader title="Xuất tài liệu" subtitle={`${images.length} trang`} onBack={goBack} />
+      <ScreenHeader title={t('Xuất tài liệu')} subtitle={t('{0} trang', images.length)} onBack={goBack} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         {canExportPdf ? (
           <View style={styles.formats}>
@@ -194,41 +198,41 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
                 style={[ui.card, styles.format, format === value && styles.selected]}
               >
                 <Ionicons name={icon} color={colors.accent} size={23} />
-                <Text style={styles.label}>{label}</Text>
-                <Text style={ui.body}>{hint}</Text>
+                <Text style={styles.label}>{label === 'PDF' ? label : t(label)}</Text>
+                <Text style={ui.body}>{t(hint)}</Text>
               </Pressable>
             ))}
           </View>
         ) : (
-          <Text style={ui.heading}>Ảnh JPG</Text>
+          <Text style={ui.heading}>{t('Ảnh JPG')}</Text>
         )}
         {isPdf ? (
           <>
             <View style={ui.card}>
-              <Text style={styles.label}>Tên tệp PDF</Text>
-              <TextInput accessibilityLabel="Tên tệp PDF" value={name} onChangeText={setName}
+              <Text style={styles.label}>{t('Tên tệp PDF')}</Text>
+              <TextInput accessibilityLabel={t('Tên tệp PDF')} value={name} onChangeText={setName}
                 editable={!working} maxLength={100} style={styles.input} />
-              {!fileName ? <Text style={styles.error}>Nhập tên hợp lệ, tối đa 96 ký tự.</Text> : null}
+              {!fileName ? <Text style={styles.error}>{t('Nhập tên hợp lệ, tối đa 96 ký tự.')}</Text> : null}
               <Text style={ui.body} accessibilityLiveRegion="polite">
-                {pdfImages.length ? `Khổ A4 · ${pdfImages.length}/${images.length} trang đã chọn` : 'Chọn ít nhất một trang để xuất PDF.'}
+                {pdfImages.length ? t('Khổ A4 · {0}/{1} trang đã chọn', pdfImages.length, images.length) : t('Chọn ít nhất một trang để xuất PDF.')}
               </Text>
             </View>
             <View style={ui.card}>
-              <Text accessibilityRole="header" style={styles.label}>Trang trong PDF</Text>
+              <Text accessibilityRole="header" style={styles.label}>{t('Trang trong PDF')}</Text>
               {pdfPages.map(({ index, included }, position) => (
                 <View key={index} style={[styles.pdfRow, included && styles.selected]}>
-                  <Pressable accessibilityRole="checkbox" accessibilityLabel={`Trang ${index + 1}`}
+                  <Pressable accessibilityRole="checkbox" accessibilityLabel={t('Trang {0}', index + 1)}
                     accessibilityState={{ checked: included, disabled: !!working }} disabled={!!working}
                     onPress={() => togglePdfPage(index)} style={styles.pdfPage}>
                     <Ionicons name={included ? 'checkbox' : 'square-outline'} size={22} color={colors.accent} />
                     <Image source={{ uri: images[index] }} resizeMode="contain" resizeMethod="resize" style={styles.pdfThumbnail} />
-                    <Text style={styles.label}>Trang {index + 1}</Text>
+                    <Text style={styles.label}>{t('Trang {0}', index + 1)}</Text>
                   </Pressable>
                   {pdfPages.length > 1 ? (
                     <View style={styles.pdfControls}>
-                      <PageMoveButton label={`Đưa trang ${index + 1} lên`} icon="chevron-up"
+                      <PageMoveButton label={t('Đưa trang {0} lên', index + 1)} icon="chevron-up"
                         onPress={() => movePdfPage(index, -1)} disabled={!!working || position === 0} />
-                      <PageMoveButton label={`Đưa trang ${index + 1} xuống`} icon="chevron-down"
+                      <PageMoveButton label={t('Đưa trang {0} xuống', index + 1)} icon="chevron-down"
                         onPress={() => movePdfPage(index, 1)} disabled={!!working || position === pdfPages.length - 1} />
                     </View>
                   ) : null}
@@ -240,14 +244,14 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
           <View style={ui.card}>
             <View style={styles.selectionHeader}>
               <Text style={styles.label} accessibilityLiveRegion="polite">
-                {multiple ? `Đã chọn ${selection.size}/${images.length} trang` : 'Chọn ảnh để xuất'}
+                {multiple ? t('Đã chọn {0}/{1} trang', selection.size, images.length) : t('Chọn ảnh để xuất')}
               </Text>
               {images.length > 1 ? (
-                <ActionButton label={multiple ? 'Chọn từng ảnh' : 'Chọn nhiều'} disabled={!!working} onPress={toggleMultiple} />
+                <ActionButton label={multiple ? t('Chọn từng ảnh') : t('Chọn nhiều')} disabled={!!working} onPress={toggleMultiple} />
               ) : null}
             </View>
             {multiple ? (
-              <ActionButton label={selection.size === images.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'} disabled={!!working}
+              <ActionButton label={selection.size === images.length ? t('Bỏ chọn tất cả') : t('Chọn tất cả')} disabled={!!working}
                 onPress={() => { setSelection(new Set(selection.size === images.length ? [] : allPages)); setNotice(undefined); }} />
             ) : null}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pages}>
@@ -255,7 +259,7 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
                 <Pressable
                   key={index}
                   accessibilityRole={multiple ? 'checkbox' : 'radio'}
-                  accessibilityLabel={`Trang ${index + 1}`}
+                  accessibilityLabel={t('Trang {0}', index + 1)}
                   accessibilityState={{ checked: selection.has(index), disabled: !!working }}
                   disabled={!!working}
                   onPress={() => togglePage(index)}
@@ -265,7 +269,7 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
                   {multiple && selection.has(index) ? (
                     <View style={styles.pageCheck}><Ionicons name="checkmark" size={14} color={colors.onAccent} /></View>
                   ) : null}
-                  <Text style={styles.pageLabel}>Trang {index + 1}</Text>
+                  <Text style={styles.pageLabel}>{t('Trang {0}', index + 1)}</Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -275,8 +279,8 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
           <Text accessibilityRole="alert" style={notice.error ? styles.error : ui.body}>{notice.message}</Text>
         ) : null}
         {notice?.settings ? (
-          <ActionButton label="Mở Cài đặt" icon="settings-outline" onPress={() => {
-            void Linking.openSettings().catch(() => setNotice({ message: 'Không thể mở Cài đặt.', error: true }));
+          <ActionButton label={t('Mở Cài đặt')} icon="settings-outline" onPress={() => {
+            void Linking.openSettings().catch(() => setNotice({ message: t('Không thể mở Cài đặt.'), error: true }));
           }} />
         ) : null}
       </ScrollView>
@@ -289,19 +293,19 @@ export default function ExportScreen({ images, onBack, documentName }: { images:
         ) : null}
         <ActionButton
           primary icon="download-outline"
-          label={isPdf ? 'Lưu PDF vào thiết bị' : !multiple ? 'Lưu ảnh'
-            : selection.size ? `Lưu ${selection.size} ảnh đã chọn` : 'Lưu ảnh đã chọn'}
+          label={isPdf ? t('Lưu PDF vào thiết bị') : !multiple ? t('Lưu ảnh')
+            : selection.size ? t('Lưu {0} ảnh đã chọn', selection.size) : t('Lưu ảnh đã chọn')}
           disabled={!!working || (isPdf ? !fileName || !pdfImages.length : !selection.size)}
           busy={working === 'save'} onPress={() => void exportDocument('save')}
         />
         <View style={styles.actions}>
           {!isPdf && multiple ? (
-            <ActionButton label="Lưu tất cả ảnh" style={styles.action} icon="images-outline"
+            <ActionButton label={t('Lưu tất cả ảnh')} style={styles.action} icon="images-outline"
               disabled={!!working}
               busy={working === 'save-all'} onPress={() => void exportDocument('save-all')} />
           ) : null}
-          <ActionButton label={isPdf ? 'Chia sẻ PDF' : selection.size > 1 && sharePage !== undefined
-            ? `Chia sẻ trang ${sharePage + 1}` : 'Chia sẻ ảnh'} style={styles.action} icon="share-outline"
+          <ActionButton label={isPdf ? t('Chia sẻ PDF') : selection.size > 1 && sharePage !== undefined
+            ? t('Chia sẻ trang {0}', sharePage + 1) : t('Chia sẻ ảnh')} style={styles.action} icon="share-outline"
             disabled={!!working || (isPdf ? !fileName || !pdfImages.length : sharePage === undefined)}
             busy={working === 'share'} onPress={() => void exportDocument('share')} />
         </View>
@@ -316,6 +320,8 @@ function PageMoveButton({ label, icon, onPress, disabled }: {
   onPress: () => void;
   disabled: boolean;
 }) {
+  const { colors } = useAppearance();
+  const styles = useStyles(createStyles);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
       disabled={disabled} onPress={onPress} style={[styles.pageMove, disabled && styles.pageMoveDisabled]}>
@@ -324,7 +330,7 @@ function PageMoveButton({ label, icon, onPress, disabled }: {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1 },
   content: { gap: space.lg, padding: space.lg },
   formats: { flexDirection: 'row', gap: space.sm },

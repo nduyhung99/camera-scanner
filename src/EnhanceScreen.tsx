@@ -7,10 +7,12 @@ import {
   type DocumentFilter,
   type FilterPreviews,
 } from './documentOutput';
-import { colors, radius, space } from './theme';
-import { ActionButton, ScreenHeader, ui } from './ui';
+import type { Message } from './locale';
+import { useAppearance, useStyles } from './AppearanceProvider';
+import { radius, space, type Colors } from './theme';
+import { ActionButton, ScreenHeader, useUiStyles } from './ui';
 
-const filterLabels: Record<DocumentFilter, string> = {
+const filterLabels: Record<DocumentFilter, Message> = {
   original: 'Gốc',
   enhanced: 'Tăng độ rõ',
   boosted: 'Tăng cường',
@@ -30,6 +32,9 @@ export default function EnhanceScreen({
   onCancel: () => void;
   onConfirm: (uri: string) => void;
 }) {
+  const { t, colors } = useAppearance();
+  const styles = useStyles(createStyles);
+  const ui = useUiStyles();
   const [mode, setMode] = useState<DocumentFilter>('enhanced');
   const [previews, setPreviews] = useState<FilterPreviews>();
   const [images, setImages] = useState<FilterPreviews>({ original: uri });
@@ -75,12 +80,12 @@ export default function EnhanceScreen({
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader title="Làm rõ trang" icon="sparkles-outline" />
+      <ScreenHeader title={t('Làm rõ trang')} icon="sparkles-outline" />
       <View style={styles.preview}>
         <Image
           source={{ uri: preview ?? uri }}
           resizeMode="contain"
-          accessibilityLabel={`Xem trước ảnh ${preview ? filterLabels[mode] : filterLabels.original}`}
+          accessibilityLabel={t('Xem trước ảnh {0}', t(preview ? filterLabels[mode] : filterLabels.original))}
           style={styles.image}
         />
         {processing ? <ActivityIndicator color={colors.cameraOutline} style={styles.spinner} /> : null}
@@ -99,7 +104,7 @@ export default function EnhanceScreen({
               <Pressable
                 key={filter}
                 accessibilityRole="button"
-                accessibilityLabel={filterLabels[filter]}
+                accessibilityLabel={t(filterLabels[filter])}
                 accessibilityState={{ selected: active }}
                 onPress={() => {
                   setFailed(undefined);
@@ -114,18 +119,18 @@ export default function EnhanceScreen({
                     <ActivityIndicator color={colors.accent} size="small" />
                   ) : null}
                 </View>
-                <Text style={[styles.filterText, active && styles.activeText]}>{filterLabels[filter]}</Text>
+                <Text style={[styles.filterText, active && styles.activeText]}>{t(filterLabels[filter])}</Text>
               </Pressable>
             );
           })}
         </ScrollView>
         {failed === mode ? (
-          <Text accessibilityRole="alert" style={styles.error}>Không áp dụng được bộ lọc. Chạm lại để thử hoặc chọn ảnh gốc.</Text>
+          <Text accessibilityRole="alert" style={styles.error}>{t('Không áp dụng được bộ lọc. Chạm lại để thử hoặc chọn ảnh gốc.')}</Text>
         ) : null}
         <View style={styles.actions}>
-          <ActionButton label="Hủy" onPress={onCancel} />
+          <ActionButton label={t('Hủy')} onPress={onCancel} />
           <ActionButton primary icon="checkmark" style={styles.confirm}
-            label={processing ? 'Đang xử lý ảnh…' : 'Dùng trang này'}
+            label={processing ? t('Đang xử lý ảnh…') : t('Dùng trang này')}
             disabled={!selected} busy={processing} onPress={() => { if (selected) onConfirm(selected); }} />
         </View>
       </View>
@@ -133,7 +138,7 @@ export default function EnhanceScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   preview: { flex: 1, backgroundColor: colors.cameraBackground, padding: 12, justifyContent: 'center' },
   image: { flex: 1, width: '100%' },

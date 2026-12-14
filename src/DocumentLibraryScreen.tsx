@@ -3,10 +3,11 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { StoredDocument } from './documentLibrary';
-import { colors, radius, space, type } from './theme';
-import { ActionButton, ScreenHeader, ui } from './ui';
+import { useAppearance, useStyles } from './AppearanceProvider';
+import { radius, space, type, type Colors } from './theme';
+import { ActionButton, ScreenHeader, useUiStyles } from './ui';
 
-const formatDate = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const dateOptions = { day: '2-digit', month: '2-digit', year: 'numeric' } as const;
 
 function searchKey(value: string) {
   return value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ');
@@ -20,6 +21,10 @@ export default function DocumentLibraryScreen({ documents, loading, error, onRet
   onOpen: (id: string, pageIndex?: number) => void;
   onScan: () => void;
 }) {
+  const { t, colors, preferences } = useAppearance();
+  const formatDate = new Intl.DateTimeFormat(preferences.language === 'en' ? 'en' : 'vi-VN', dateOptions);
+  const styles = useStyles(createStyles);
+  const ui = useUiStyles();
   const [search, setSearch] = useState('');
   const query = searchKey(search);
   const searchable = useMemo(() => documents.map((document) => ({
@@ -35,47 +40,47 @@ export default function DocumentLibraryScreen({ documents, loading, error, onRet
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader title="Tài liệu" subtitle={loading || error ? undefined : `${documents.length} tài liệu`} icon="folder-open-outline" />
+      <ScreenHeader title={t('Tài liệu')} subtitle={loading || error ? undefined : t('{0} tài liệu', documents.length)} icon="folder-open-outline" />
       {documents.length > 0 ? (
         <View style={styles.search}>
           <Ionicons name="search-outline" size={20} color={colors.muted} />
           <TextInput
-            accessibilityLabel="Tìm tài liệu" placeholder="Tìm theo tên hoặc nội dung" value={search}
+            accessibilityLabel={t('Tìm tài liệu')} placeholder={t('Tìm theo tên hoặc nội dung')} value={search}
             onChangeText={setSearch} returnKeyType="search" placeholderTextColor={colors.muted} style={styles.input}
           />
         </View>
       ) : null}
       {loading ? (
-        <ActivityIndicator accessibilityLabel="Đang tải tài liệu" color={colors.accent} style={styles.center} />
+        <ActivityIndicator accessibilityLabel={t('Đang tải tài liệu')} color={colors.accent} style={styles.center} />
       ) : error ? (
         <View style={styles.center}>
-          <Text accessibilityRole="alert" style={ui.body}>Không thể mở thư viện tài liệu.</Text>
-          <ActionButton label="Thử lại" icon="refresh-outline" onPress={onRetry} />
+          <Text accessibilityRole="alert" style={ui.body}>{t('Không thể mở thư viện tài liệu.')}</Text>
+          <ActionButton label={t('Thử lại')} icon="refresh-outline" onPress={onRetry} />
         </View>
       ) : (
         <FlatList
           data={results} keyExtractor={({ document }) => document.id} keyboardShouldPersistTaps="handled"
           style={styles.screen} contentContainerStyle={results.length ? styles.list : styles.center}
           ListEmptyComponent={query ? (
-            <Text style={ui.body}>Không tìm thấy tài liệu phù hợp.</Text>
+            <Text style={ui.body}>{t('Không tìm thấy tài liệu phù hợp.')}</Text>
           ) : (
             <View style={styles.empty}>
               <Ionicons name="folder-open-outline" size={38} color={colors.accent} />
-              <Text style={ui.heading}>Chưa có tài liệu</Text>
-              <ActionButton label="Quét tài liệu" primary icon="scan-outline" onPress={onScan} />
+              <Text style={ui.heading}>{t('Chưa có tài liệu')}</Text>
+              <ActionButton label={t('Quét tài liệu')} primary icon="scan-outline" onPress={onScan} />
             </View>
           )}
           renderItem={({ item: { document: item, page } }) => (
             <Pressable
-              accessibilityRole="button" accessibilityLabel={`${item.title}, ${item.pages.length} trang`}
+              accessibilityRole="button" accessibilityLabel={t('{0}, {1} trang', item.title, item.pages.length)}
               onPress={() => onOpen(item.id, page ? page - 1 : undefined)}
               style={({ pressed }) => [ui.card, styles.row, pressed && styles.pressed]}
             >
               <Image source={{ uri: item.pages[0]?.uri }} resizeMode="contain" resizeMethod="resize" style={styles.cover} />
               <View style={styles.summary}>
                 <Text numberOfLines={2} style={styles.title}>{item.title}</Text>
-                <Text style={ui.body}>{item.pages.length} trang · {formatDate.format(item.updatedAt)}</Text>
-                {page ? <Text style={styles.match}>Khớp nội dung trang {page}</Text> : null}
+                <Text style={ui.body}>{t('{0} trang', item.pages.length)} · {formatDate.format(item.updatedAt)}</Text>
+                {page ? <Text style={styles.match}>{t('Khớp nội dung trang {0}', page)}</Text> : null}
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
             </Pressable>
@@ -86,7 +91,7 @@ export default function DocumentLibraryScreen({ documents, loading, error, onRet
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1 },
   search: {
     flexDirection: 'row', alignItems: 'center', gap: space.sm, marginHorizontal: space.lg,

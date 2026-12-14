@@ -1,16 +1,18 @@
 import { requireNativeModule } from 'expo';
 import * as ImagePicker from 'expo-image-picker';
 
+import type { Language } from './locale';
+
 type CaptureResult =
   | { status: 'permission-denied'; canAskAgain: boolean }
   | { status: 'cancel' }
   | { status: 'captured'; uri: string; manualCorners?: number[] };
 
 type NativeLiveCamera = {
-  captureLiveDocument(): Promise<Extract<CaptureResult, { status: 'cancel' | 'captured' }>>;
+  captureLiveDocument(language: Language): Promise<Extract<CaptureResult, { status: 'cancel' | 'captured' }>>;
 };
 
-export async function captureDocument(): Promise<CaptureResult> {
+export async function captureDocument(language: Language): Promise<CaptureResult> {
   let permission = await ImagePicker.getCameraPermissionsAsync();
   if (!permission.granted && permission.canAskAgain) {
     permission = await ImagePicker.requestCameraPermissionsAsync();
@@ -20,7 +22,7 @@ export async function captureDocument(): Promise<CaptureResult> {
   }
 
   try {
-    return await requireNativeModule<NativeLiveCamera>('CameraDocumentScanner').captureLiveDocument();
+    return await requireNativeModule<NativeLiveCamera>('CameraDocumentScanner').captureLiveDocument(language);
   } catch (error) {
     if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'ERR_LIVE_CAMERA') {
       throw error;

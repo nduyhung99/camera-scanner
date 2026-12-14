@@ -8,8 +8,9 @@ import {
   describeRecognitionError, ocrEngineLabels, recognizeDocumentText, supportsMlKitText,
   type OcrMode, type RecognitionResult,
 } from './documentText';
-import { colors, radius, space, type } from './theme';
-import { ActionButton, ChoiceDialog, ScreenHeader, ui } from './ui';
+import { useAppearance, useStyles } from './AppearanceProvider';
+import { radius, space, type, type Colors } from './theme';
+import { ActionButton, ChoiceDialog, ScreenHeader, useUiStyles } from './ui';
 
 type Page = StoredDocument['pages'][number];
 
@@ -19,6 +20,9 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
   onBack: () => void;
   onRecognized: (page: Page, result: RecognitionResult) => Promise<void>;
 }) {
+  const { t, colors } = useAppearance();
+  const styles = useStyles(createStyles);
+  const ui = useUiStyles();
   const [pageIndex, setPageIndex] = useState(initialPage);
   const [progress, setProgress] = useState<{ current: number; total: number }>();
   const [notice, setNotice] = useState<{ message: string; error?: boolean }>();
@@ -53,7 +57,7 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
         try {
           result = unsaved[page.name] ?? await recognizeDocumentText(page.uri, mode);
         } catch (error) {
-          firstFailure ??= `Trang ${pageNumber}. ${describeRecognitionError(error)}`;
+          firstFailure ??= t('Trang {0}. {1}', pageNumber, describeRecognitionError(error, t));
           continue;
         }
         try {
@@ -67,11 +71,11 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
           });
         } catch {
           setUnsaved((previous) => ({ ...previous, [page.name]: result }));
-          firstFailure ??= `Trang ${pageNumber}. Đã nhận dạng nhưng chưa lưu được văn bản (OCR-SAVE).`;
+          firstFailure ??= t('Trang {0}. Đã nhận dạng nhưng chưa lưu được văn bản (OCR-SAVE).', pageNumber);
         }
       }
-      const summary = completed === pages.length ? `Đã xử lý ${completed} trang.`
-        : `Đã lưu kết quả cho ${completed}/${pages.length} trang.`;
+      const summary = completed === pages.length ? t('Đã xử lý {0} trang.', completed)
+        : t('Đã lưu kết quả cho {0}/{1} trang.', completed, pages.length);
       setNotice(firstFailure
         ? { message: pages.length === 1 ? firstFailure : `${summary}\n${firstFailure}`, error: true }
         : { message: summary });
@@ -96,26 +100,26 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
   async function copyText(text: string) {
     try {
       if (!await Clipboard.setStringAsync(text)) throw new Error('Clipboard unavailable');
-      setNotice({ message: 'Đã sao chép văn bản.' });
+      setNotice({ message: t('Đã sao chép văn bản.') });
     } catch {
-      setNotice({ message: 'Không thể sao chép văn bản. Hãy thử lại.', error: true });
+      setNotice({ message: t('Không thể sao chép văn bản. Hãy thử lại.'), error: true });
     }
   }
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader title="Nhận dạng chữ" subtitle={document.title} onBack={() => { if (!scanning.current) onBack(); }} />
+      <ScreenHeader title={t('Nhận dạng chữ')} subtitle={document.title} onBack={() => { if (!scanning.current) onBack(); }} />
       <View style={styles.pagePicker}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pageList}>
           {document.pages.map((page, index) => (
-            <Pressable key={page.name} accessibilityRole="radio" accessibilityLabel={`Trang ${index + 1}`}
+            <Pressable key={page.name} accessibilityRole="radio" accessibilityLabel={t('Trang {0}', index + 1)}
               accessibilityState={{ checked: pageIndex === index, disabled: !!progress }} disabled={!!progress}
               onPress={() => { setPageIndex(index); setNotice(undefined); }}
               style={[styles.page, pageIndex === index && styles.selected]}>
               <Image source={{ uri: page.uri }} resizeMode="contain" resizeMethod="resize" style={styles.thumbnail} />
               <View style={styles.pageLabel}>
                 {page.text !== undefined ? <Ionicons name="checkmark-circle" color={colors.accent} size={14} /> : null}
-                <Text style={styles.label}>Trang {index + 1}</Text>
+                <Text style={styles.label}>{t('Trang {0}', index + 1)}</Text>
               </View>
             </Pressable>
           ))}
@@ -123,14 +127,14 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
       </View>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={ui.card}>
-          <Text accessibilityRole="header" style={ui.heading}>Văn bản trang {pageIndex + 1}</Text>
-          {currentEngine ? <Text style={ui.body}>Nhận dạng bằng {ocrEngineLabels[currentEngine]}</Text> : null}
-          {currentUnsaved !== undefined ? <Text style={styles.error}>Kết quả chưa được lưu.</Text> : null}
+          <Text accessibilityRole="header" style={ui.heading}>{t('Văn bản trang {0}', pageIndex + 1)}</Text>
+          {currentEngine ? <Text style={ui.body}>{t('Nhận dạng bằng {0}', ocrEngineLabels[currentEngine])}</Text> : null}
+          {currentUnsaved !== undefined ? <Text style={styles.error}>{t('Kết quả chưa được lưu.')}</Text> : null}
           {currentText ? (
             <Text selectable style={styles.recognized}>{currentText}</Text>
           ) : (
             <Text style={ui.body}>
-              {currentText === '' ? 'Không tìm thấy văn bản trên trang này.' : 'Trang này chưa được nhận dạng.'}
+              {currentText === '' ? t('Không tìm thấy văn bản trên trang này.') : t('Trang này chưa được nhận dạng.')}
             </Text>
           )}
         </View>
@@ -139,25 +143,25 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
 
       <View style={ui.footer}>
         {progress ? (
-          <Text accessibilityLiveRegion="polite" style={ui.body}>Đang nhận dạng {progress.current}/{progress.total} trang…</Text>
+          <Text accessibilityLiveRegion="polite" style={ui.body}>{t('Đang nhận dạng {0}/{1} trang…', progress.current, progress.total)}</Text>
         ) : null}
-        <ActionButton primary icon="scan-outline" label={currentUnsaved !== undefined ? 'Thử lưu văn bản'
-          : current?.text !== undefined ? 'Nhận dạng lại trang' : 'Nhận dạng trang'}
+        <ActionButton primary icon="scan-outline" label={currentUnsaved !== undefined ? t('Thử lưu văn bản')
+          : current?.text !== undefined ? t('Nhận dạng lại trang') : t('Nhận dạng trang')}
           busy={!!progress} disabled={!current} onPress={recognizeCurrentPage} />
         <View style={styles.actions}>
           {document.pages.length > 1 && pending.length ? (
             <ActionButton icon="document-text-outline" label={pending.length === document.pages.length
-              ? 'Nhận dạng tất cả' : 'Nhận dạng trang còn lại'} style={styles.action} disabled={!!progress}
+              ? t('Nhận dạng tất cả') : t('Nhận dạng trang còn lại')} style={styles.action} disabled={!!progress}
               onPress={() => void recognize(pending)} />
           ) : null}
           {currentText ? (
-            <ActionButton icon="copy-outline" label="Sao chép văn bản" style={styles.action} disabled={!!progress}
+            <ActionButton icon="copy-outline" label={t('Sao chép văn bản')} style={styles.action} disabled={!!progress}
               onPress={() => void copyText(currentText)} />
           ) : null}
         </View>
       </View>
       {ocrChoice ? (
-        <ChoiceDialog title="Chọn bộ nhận dạng" onCancel={() => setOcrChoice(undefined)} choices={[
+        <ChoiceDialog title={t('Chọn bộ nhận dạng')} onCancel={() => setOcrChoice(undefined)} choices={[
           { label: ocrEngineLabels['ml-kit'], icon: 'scan-outline', onPress: () => chooseOcrMode('ml-kit') },
           { label: ocrEngineLabels.tesseract, icon: 'text-outline', onPress: () => chooseOcrMode('tesseract') },
         ]} />
@@ -166,7 +170,7 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1 },
   pagePicker: { paddingVertical: space.sm },
   pageList: { gap: space.sm, paddingHorizontal: space.lg },

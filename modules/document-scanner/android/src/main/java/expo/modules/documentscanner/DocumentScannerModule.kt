@@ -110,13 +110,13 @@ class DocumentScannerModule : Module() {
       }
     }
 
-    AsyncFunction("captureLiveDocument").SuspendBody<Map<String, Any>> {
+    AsyncFunction("captureLiveDocument").SuspendBody<Map<String, Any>, String> { language ->
       withContext(Dispatchers.Main.immediate) {
         val activity = activeActivity()
         val intent = Intent(activity, LiveDocumentCameraActivity::class.java).putExtra(
           LiveDocumentCameraActivity.EXTRA_AUTO_CAPTURE,
           liveCameraPreferences(activity).getBoolean("autoCapture", false)
-        )
+        ).putExtra(LiveDocumentCameraActivity.EXTRA_LANGUAGE, language)
         val result = try {
           launchActivity(activity, StartActivityForResult(), intent)
         } catch (error: CancellationException) {

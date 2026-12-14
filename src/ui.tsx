@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { colors, radius, space, type } from './theme';
+import { useAppearance, useStyles } from './AppearanceProvider';
+import { radius, space, type, type Colors } from './theme';
 
 type Icon = ComponentProps<typeof Ionicons>['name'];
 
@@ -17,6 +18,8 @@ export function ActionButton({
   busy?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors } = useAppearance();
+  const styles = useStyles(createStyles);
   const tint = primary ? colors.onAccent : colors.accent;
   return (
     <Pressable
@@ -38,6 +41,9 @@ export function ChoiceDialog({ title, choices, onCancel }: {
   choices: { label: string; icon: Icon; onPress: () => void }[];
   onCancel: () => void;
 }) {
+  const { t } = useAppearance();
+  const styles = useStyles(createStyles);
+  const ui = useUiStyles();
   return (
     <Modal transparent animationType="fade" onRequestClose={onCancel}>
       <View style={styles.dialogOverlay}>
@@ -47,7 +53,7 @@ export function ChoiceDialog({ title, choices, onCancel }: {
             {choices.map(({ label, icon, onPress }) => (
               <ActionButton key={label} label={label} icon={icon} onPress={onPress} />
             ))}
-            <ActionButton label="Hủy" onPress={onCancel} />
+            <ActionButton label={t('Hủy')} onPress={onCancel} />
           </ScrollView>
         </View>
       </View>
@@ -61,10 +67,12 @@ export function ScreenHeader({ title, subtitle, onBack, icon }: {
   onBack?: () => void;
   icon?: Icon;
 }) {
+  const { t, colors } = useAppearance();
+  const styles = useStyles(createStyles);
   return (
     <View style={styles.header}>
       {onBack ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={onBack} hitSlop={4}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Quay lại')} onPress={onBack} hitSlop={4}
           style={({ pressed }) => [styles.headerBadge, pressed && styles.dimmed]}>
           <Ionicons name="arrow-back" size={23} color={colors.accent} />
         </Pressable>
@@ -93,9 +101,11 @@ export function AppTabs({ active, onChange, disabled = false }: {
   onChange: (tab: AppTab) => void;
   disabled?: boolean;
 }) {
+  const { colors, t } = useAppearance();
+  const styles = useStyles(createStyles);
   return (
     <View style={styles.tabs} accessibilityRole="tablist">
-      {tabs.filter(({ value }) => value !== 'settings' || Platform.OS === 'android').map(({ value, label, icon }) => {
+      {tabs.map(({ value, label, icon }) => {
         const selected = value === active;
         const color = selected ? colors.accent : colors.muted;
         return (
@@ -104,7 +114,7 @@ export function AppTabs({ active, onChange, disabled = false }: {
             <View style={[styles.tabIcon, selected && styles.tabSelected]}>
               <Ionicons name={icon} size={21} color={color} />
             </View>
-            <Text style={[styles.tabLabel, { color }]}>{label}</Text>
+            <Text style={[styles.tabLabel, { color }]}>{t(label)}</Text>
           </Pressable>
         );
       })}
@@ -112,7 +122,7 @@ export function AppTabs({ active, onChange, disabled = false }: {
   );
 }
 
-export const ui = StyleSheet.create({
+const createUiStyles = (colors: Colors) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1,
     borderColor: colors.border, padding: space.lg, gap: space.md,
@@ -125,7 +135,7 @@ export const ui = StyleSheet.create({
   },
 });
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   dialogOverlay: {
     flex: 1, justifyContent: 'center', alignItems: 'center', padding: space.lg,
     backgroundColor: '#11172680',
@@ -154,3 +164,7 @@ const styles = StyleSheet.create({
   tabSelected: { backgroundColor: colors.accentSoft },
   tabLabel: { fontSize: type.caption, fontWeight: '700' },
 });
+
+export function useUiStyles() {
+  return useStyles(createUiStyles);
+}

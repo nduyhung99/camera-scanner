@@ -15,7 +15,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import kotlin.math.roundToInt
 
-internal class LiveDocumentOverlay(context: Context) : FrameLayout(context) {
+internal class LiveDocumentOverlay(context: Context, private val localized: Context) : FrameLayout(context) {
   private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     color = ContextCompat.getColor(context, R.color.document_scanner_camera_outline)
     style = Paint.Style.STROKE
@@ -31,8 +31,10 @@ internal class LiveDocumentOverlay(context: Context) : FrameLayout(context) {
   private val handleSize = dp(44)
   private var corners: DoubleArray? = null
   private var editable = false
-  private val handles = listOf("trên trái", "trên phải", "dưới phải", "dưới trái")
-    .mapIndexed { index, label -> createHandle(index, label) }
+  private val handles = listOf(
+    R.string.live_camera_corner_top_left, R.string.live_camera_corner_top_right,
+    R.string.live_camera_corner_bottom_right, R.string.live_camera_corner_bottom_left
+  ).mapIndexed { index, label -> createHandle(index, localized.getString(label)) }
 
   init {
     setWillNotDraw(false)
@@ -85,7 +87,7 @@ internal class LiveDocumentOverlay(context: Context) : FrameLayout(context) {
 
   @SuppressLint("ClickableViewAccessibility")
   private fun createHandle(index: Int, name: String): View = FrameLayout(context).apply {
-    contentDescription = "Góc $name"
+    contentDescription = name
     isFocusable = true
     isClickable = true
     addView(View(context).apply {
@@ -127,10 +129,10 @@ internal class LiveDocumentOverlay(context: Context) : FrameLayout(context) {
     }
 
     for ((label, dx, dy) in listOf(
-      Triple("Dịch sang trái", -0.025, 0.0), Triple("Dịch sang phải", 0.025, 0.0),
-      Triple("Dịch lên", 0.0, -0.025), Triple("Dịch xuống", 0.0, 0.025)
+      Triple(R.string.live_camera_move_left, -0.025, 0.0), Triple(R.string.live_camera_move_right, 0.025, 0.0),
+      Triple(R.string.live_camera_move_up, 0.0, -0.025), Triple(R.string.live_camera_move_down, 0.0, 0.025)
     )) {
-      ViewCompat.addAccessibilityAction(this, label) { _, _ ->
+      ViewCompat.addAccessibilityAction(this, localized.getString(label)) { _, _ ->
         val points = corners
         if (!editable || points == null) false
         else {

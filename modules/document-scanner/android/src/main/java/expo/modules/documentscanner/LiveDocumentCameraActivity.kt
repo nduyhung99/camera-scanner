@@ -1,9 +1,11 @@
 package expo.modules.documentscanner
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -37,11 +39,13 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.Lifecycle
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal class LiveDocumentCameraActivity : ComponentActivity() {
+  private lateinit var localized: Context
   private lateinit var preview: PreviewView
   private lateinit var overlay: LiveDocumentOverlay
   private lateinit var hint: TextView
@@ -64,6 +68,8 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     autoCaptureEnabled = intent.getBooleanExtra(EXTRA_AUTO_CAPTURE, false)
+    val locale = Locale.forLanguageTag(if (intent.getStringExtra(EXTRA_LANGUAGE) == "en") "en" else "vi")
+    localized = createConfigurationContext(Configuration(resources.configuration).apply { setLocale(locale) })
     if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
       cameraUnavailable()
       return
@@ -97,10 +103,10 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
       gravity = Gravity.CENTER_VERTICAL
       setPadding(dp(16), dp(12), dp(16), dp(12))
     }
-    closeButton = button("Hủy") { if (!capturing) finish() }
+    closeButton = button(localized.getString(R.string.live_camera_cancel)) { if (!capturing) finish() }
     header.addView(closeButton)
     header.addView(TextView(this).apply {
-      text = "Quét tài liệu"
+      text = localized.getString(R.string.live_camera_title)
       textSize = 24f
       setTypeface(typeface, android.graphics.Typeface.BOLD)
       setTextColor(ContextCompat.getColor(context, R.color.document_scanner_on_accent))
@@ -115,13 +121,13 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
       setBackgroundColor(Color.BLACK)
       importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
-    overlay = LiveDocumentOverlay(this)
+    overlay = LiveDocumentOverlay(this, localized)
     cameraArea.addView(preview, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     cameraArea.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     root.addView(cameraArea, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
     hint = TextView(this).apply {
-      text = "Đang mở camera…"
+      text = localized.getString(R.string.live_camera_opening)
       textSize = 15f
       gravity = Gravity.CENTER
       setLines(2)
@@ -133,8 +139,8 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
       gravity = Gravity.CENTER
       setPadding(dp(16), dp(6), dp(16), dp(10))
     }
-    editButton = button("Chỉnh khung", action = ::toggleEdit).apply { isEnabled = false }
-    shutter = button("Chụp", primary = true, action = ::takePhoto).apply { isEnabled = false }
+    editButton = button(localized.getString(R.string.live_camera_adjust), action = ::toggleEdit).apply { isEnabled = false }
+    shutter = button(localized.getString(R.string.live_camera_shutter), primary = true, action = ::takePhoto).apply { isEnabled = false }
     controls.addView(editButton, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
     controls.addView(shutter, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
     root.addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -216,8 +222,8 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
               .takeIf { validDocumentCorners(it.asList()) } ?: detected
           } else detected
           overlay.showFrame(frame, editable = false)
-          hint.text = if (autoCaptureEnabled) "Giữ trọn tài liệu trong khung và giữ máy yên để tự chụp."
-            else "Đã thấy viền. Bạn có thể chụp hoặc chỉnh khung."
+          hint.text = if (autoCaptureEnabled) localized.getString(R.string.live_camera_hold)
+            else localized.getString(R.string.live_camera_detected)
         } else if (now - lastDetected > STALE_FRAME_MS) {
           overlay.showFrame(null, editable = false)
           hint.text = cameraHint()
@@ -245,9 +251,9 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
   }
 
   private fun cameraHint() = when {
-    detectorFailed -> "Hãy bấm Chụp để chụp tài liệu."
-    autoCaptureEnabled -> "Đưa tài liệu vào khung hình để tự chụp."
-    else -> "Đưa tài liệu vào khung hình"
+    detectorFailed -> localized.getString(R.string.live_camera_use_shutter)
+    autoCaptureEnabled -> localized.getString(R.string.live_camera_place_auto)
+    else -> localized.getString(R.string.live_camera_place)
   }
 
   private fun toggleEdit() {
@@ -258,12 +264,12 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
       autoDetect = false
       val frame = overlay.currentCorners() ?: doubleArrayOf(.08, .08, .92, .08, .92, .92, .08, .92)
       overlay.showFrame(frame, editable = true)
-      editButton.text = "Bắt viền"
-      hint.text = "Kéo các góc, rồi giữ điện thoại yên khi chụp."
+      editButton.text = localized.getString(R.string.live_camera_detect)
+      hint.text = localized.getString(R.string.live_camera_drag)
     } else {
       overlay.showFrame(null, editable = false)
       autoDetect = true
-      editButton.text = "Chỉnh khung"
+      editButton.text = localized.getString(R.string.live_camera_adjust)
       hint.text = cameraHint()
     }
   }
@@ -281,7 +287,7 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
     shutter.isEnabled = false
     closeButton.isEnabled = false
     overlay.showFrame(overlay.currentCorners(), editable = false)
-    hint.text = "Đang chụp…"
+    hint.text = localized.getString(R.string.live_camera_capturing)
 
     val file = try {
       File.createTempFile("live-document-", ".jpg", cacheDir)
@@ -318,7 +324,7 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
     autoCaptureEnabled = false
     autoDetect = wasAutomatic
     overlay.showFrame(points, editable = !wasAutomatic)
-    hint.text = "Không chụp được ảnh. Hãy thử lại."
+    hint.text = localized.getString(R.string.live_camera_failure)
     shutter.isEnabled = true
     editButton.isEnabled = true
     closeButton.isEnabled = true
@@ -363,6 +369,7 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
   companion object {
     const val EXTRA_PHOTO_URI = "camera-scanner.photo-uri"
     const val EXTRA_MANUAL_CORNERS = "camera-scanner.manual-corners"
+    const val EXTRA_LANGUAGE = "camera-scanner.language"
     const val EXTRA_AUTO_CAPTURE = "camera-scanner.auto-capture"
     private const val ANALYSIS_INTERVAL_MS = 240L
     private const val STALE_FRAME_MS = 750L

@@ -10,12 +10,13 @@ import {
 } from 'react-native';
 
 import { cropDocumentPhoto, detectedCorners, initialCorners, moveCorner, type DocumentPhoto, type Point } from './documentCrop';
-import { colors, radius, space, type } from './theme';
-import { ActionButton, ScreenHeader, ui } from './ui';
+import { useAppearance, useStyles } from './AppearanceProvider';
+import { radius, space, type, type Colors } from './theme';
+import { ActionButton, ScreenHeader, useUiStyles } from './ui';
 
 const handleRadius = 22;
 
-const cornerLabels = ['Trên trái', 'Trên phải', 'Dưới phải', 'Dưới trái'];
+const cornerLabels = ['Trên trái', 'Trên phải', 'Dưới phải', 'Dưới trái'] as const;
 const directions = {
   left: { x: -0.02, y: 0 },
   right: { x: 0.02, y: 0 },
@@ -27,7 +28,7 @@ const cornerActions = [
   { name: 'right', label: 'Dịch sang phải' },
   { name: 'up', label: 'Dịch lên' },
   { name: 'down', label: 'Dịch xuống' },
-];
+] as const;
 
 export default function CropScreen({
   photo,
@@ -38,6 +39,9 @@ export default function CropScreen({
   onCancel: () => void;
   onConfirm: (uri: string) => void;
 }) {
+  const { t } = useAppearance();
+  const styles = useStyles(createStyles);
+  const ui = useUiStyles();
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [suggestion] = useState(() => detectedCorners(photo.suggestedCorners));
   const [inner] = useState(() => detectedCorners(photo.innerCorners));
@@ -79,7 +83,7 @@ export default function CropScreen({
     try {
       onConfirm(await cropDocumentPhoto(photo, corners));
     } catch {
-      setError('Không thể cắt ảnh. Hãy chỉnh lại bốn góc và thử lại.');
+      setError(t('Không thể cắt ảnh. Hãy chỉnh lại bốn góc và thử lại.'));
     } finally {
       processingRef.current = false;
       setProcessing(false);
@@ -88,14 +92,14 @@ export default function CropScreen({
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader title="Cắt tài liệu" icon="crop-outline" subtitle={
+      <ScreenHeader title={t('Cắt tài liệu')} icon="crop-outline" subtitle={
         manualFrame
-          ? 'Đang dùng khung bạn chỉnh lúc chụp. Bạn có thể chỉnh lại trước khi lưu.'
+          ? t('Đang dùng khung bạn chỉnh lúc chụp. Bạn có thể chỉnh lại trước khi lưu.')
           : inner
-            ? 'Đã đề xuất mép thẻ bên trong. Bạn có thể chọn giữ cả khung ngoài.'
+            ? t('Đã đề xuất mép thẻ bên trong. Bạn có thể chọn giữ cả khung ngoài.')
             : suggestion
-              ? 'Đã đề xuất viền tài liệu. Kiểm tra và chỉnh bốn góc nếu cần.'
-              : 'Kéo bốn góc sát vùng tài liệu bạn muốn giữ.'
+              ? t('Đã đề xuất viền tài liệu. Kiểm tra và chỉnh bốn góc nếu cần.')
+              : t('Kéo bốn góc sát vùng tài liệu bạn muốn giữ.')
       } />
 
       <View style={styles.preview}>
@@ -104,12 +108,12 @@ export default function CropScreen({
             <View style={StyleSheet.absoluteFill}>
               <Image
                 source={{ uri: photo.uri }}
-                accessibilityLabel="Ảnh tài liệu đang chỉnh"
+                accessibilityLabel={t('Ảnh tài liệu đang chỉnh')}
                 resizeMode="stretch"
                 onLoad={() => setImageReady(true)}
                 onError={() => {
                   setImageReady(false);
-                  setError('Không thể mở ảnh. Hãy hủy và chụp lại.');
+                  setError(t('Không thể mở ảnh. Hãy hủy và chụp lại.'));
                 }}
                 style={{ position: 'absolute', left, top, width, height }}
               />
@@ -139,7 +143,7 @@ export default function CropScreen({
               {imageReady && corners.map((point, index) => (
                 <CornerHandle
                   key={index}
-                  label={cornerLabels[index]!}
+                  label={t(cornerLabels[index]!)}
                   point={point}
                   width={width}
                   height={height}
@@ -158,7 +162,7 @@ export default function CropScreen({
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         {inner && suggestion ? (
           <View style={styles.secondaryActions}>
-            {[{ label: 'Thẻ bên trong', frame: inner }, { label: 'Khung ngoài', frame: suggestion }].map(({ label, frame }) => (
+            {[{ label: t('Thẻ bên trong'), frame: inner }, { label: t('Khung ngoài'), frame: suggestion }].map(({ label, frame }) => (
               <Pressable
                 key={label}
                 accessibilityRole="button"
@@ -173,11 +177,11 @@ export default function CropScreen({
           </View>
         ) : null}
         <View style={styles.secondaryActions}>
-          <ActionButton label="Hủy" disabled={processing} style={styles.actionCell} onPress={onCancel} />
-          <ActionButton label="Đặt lại góc" icon="refresh-outline" disabled={processing || !imageReady}
+          <ActionButton label={t('Hủy')} disabled={processing} style={styles.actionCell} onPress={onCancel} />
+          <ActionButton label={t('Đặt lại góc')} icon="refresh-outline" disabled={processing || !imageReady}
             style={styles.actionCell} onPress={() => setCorners(defaultCorners)} />
         </View>
-        <ActionButton primary icon="checkmark" label={processing ? 'Đang cắt ảnh…' : 'Dùng trang này'}
+        <ActionButton primary icon="checkmark" label={processing ? t('Đang cắt ảnh…') : t('Dùng trang này')}
           disabled={!imageReady} busy={processing} onPress={() => void confirm()} />
       </View>
     </View>
@@ -196,6 +200,8 @@ function CornerHandle({
   disabled: boolean;
   onMove: (point: Point) => void;
 }) {
+  const { t } = useAppearance();
+  const styles = useStyles(createStyles);
   const drag = useRef<{ point: Point; pageX: number; pageY: number } | null>(null);
 
   return (
@@ -216,9 +222,9 @@ function CornerHandle({
       onResponderRelease={() => { drag.current = null; }}
       onResponderTerminate={() => { drag.current = null; }}
       accessible
-      accessibilityLabel={`Góc ${label.toLowerCase()}`}
+      accessibilityLabel={t('Góc {0}', label.toLowerCase())}
       accessibilityState={{ disabled }}
-      accessibilityActions={cornerActions}
+      accessibilityActions={cornerActions.map(({ name, label }) => ({ name, label: t(label) }))}
       onAccessibilityAction={(event) => {
         const direction = directions[event.nativeEvent.actionName as keyof typeof directions];
         if (!disabled && direction) onMove({ x: point.x + direction.x, y: point.y + direction.y });
@@ -230,7 +236,7 @@ function CornerHandle({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   preview: { flex: 1, backgroundColor: colors.cameraBackground },
   stage: { flex: 1 },
