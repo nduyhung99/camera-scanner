@@ -2,9 +2,10 @@
 
 ## Điều hướng
 
-- **Quét** là màn chính. Khi chưa có trang, người dùng thấy thao tác **Quét tài liệu**. Sau khi quét, màn này hiển thị số trang, từng ảnh và nút **Xuất**. Trên Android, thao tác quét tài liệu mới và **Thêm trang** đều cho chọn Google ML Kit hoặc camera tùy chỉnh.
+- **Quét** là màn chính. Trên Android, **Quét tài liệu** mở Google ML Kit và **Chụp bằng camera** mở camera tùy chỉnh. Sau khi quét, **Thêm trang** cho chọn một trong hai cách chụp.
 - **Tài liệu** chứa các bản quét đã lưu. Tìm theo tên hoặc nội dung đã nhận dạng. Mở tài liệu để quản lý trang, nhận dạng chữ và xuất lại.
 - **Thông tin** chứa phiên bản, liên kết mã nguồn và bản cài đặt. Các tab dùng chung thanh điều hướng.
+- **Cài đặt** trên Android lưu chế độ mặc định của camera tùy chỉnh. Chế độ của Google ML Kit được chọn trong màn quét của Google.
 - Mỗi bước chỉnh ảnh chiếm một màn hình với một việc chính. Luồng camera tích hợp Android đi qua **Cắt tài liệu** → **Làm rõ trang** → **Bản quét**. Vùng ảnh và camera dùng nền tối để thấy mép trang và các điểm kéo.
 - **Xuất tài liệu** mở từ bản quét. **Ảnh JPG** mặc định chọn từng ảnh. Bật **Chọn nhiều** để đánh dấu nhiều trang, chọn tất cả hoặc lưu tất cả. Sau khi lưu, thông báo tự biến mất. Mỗi lượt lưu tạo bản mới. Android lưu ở `DCIM/Camera Scanner`, iOS lưu vào thư viện Ảnh. Trên Android, **PDF** chọn sẵn tất cả trang. Người dùng có thể bỏ chọn và đổi thứ tự trước khi lưu hoặc chia sẻ tệp.
 

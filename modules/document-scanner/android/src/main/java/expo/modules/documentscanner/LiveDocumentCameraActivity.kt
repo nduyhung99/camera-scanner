@@ -35,6 +35,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
+import androidx.lifecycle.Lifecycle
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -48,18 +49,21 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
   private lateinit var shutter: Button
   private lateinit var closeButton: Button
   private val analyzer = Executors.newSingleThreadExecutor()
+  private val autoCapture = DocumentAutoCapture()
   private var analysis: ImageAnalysis? = null
   private var capture: ImageCapture? = null
 
   @Volatile private var autoDetect = true
+  private var autoCaptureEnabled = false
   private var capturing = false
   private var lastAnalyzed = -ANALYSIS_INTERVAL_MS
   private var lastDetected = 0L
   @Volatile private var frameGeneration = 0
-  private var detectorFailed = false
+  @Volatile private var detectorFailed = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    autoCaptureEnabled = intent.getBooleanExtra(EXTRA_AUTO_CAPTURE, false)
     if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
       cameraUnavailable()
       return
@@ -171,9 +175,10 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
         cameraProvider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, useCases)
         preview.previewStreamState.observe(this) { stream ->
           val ready = stream == PreviewView.StreamState.STREAMING && !capturing
+          if (!ready) autoCapture.reset()
           shutter.isEnabled = ready
           editButton.isEnabled = ready
-          if (ready && autoDetect) hint.text = "Đưa tài liệu vào khung hình"
+          if (ready && autoDetect) hint.text = cameraHint()
         }
       } catch (error: Exception) {
         Log.w("CameraDocumentScanner", "Could not open the document camera", error)
@@ -198,7 +203,10 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
         return
       }
       runOnUiThread {
-        if (isFinishing || isDestroyed || !autoDetect || generation != frameGeneration) return@runOnUiThread
+        if (isFinishing || isDestroyed || !autoDetect || generation != frameGeneration ||
+          !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        ) return@runOnUiThread
+
         if (detected != null) {
           lastDetected = now
           val previous = overlay.currentCorners()
@@ -208,10 +216,16 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
               .takeIf { validDocumentCorners(it.asList()) } ?: detected
           } else detected
           overlay.showFrame(frame, editable = false)
-          hint.text = "Đã thấy viền. Bạn có thể chụp hoặc chỉnh khung."
+          hint.text = if (autoCaptureEnabled) "Giữ trọn tài liệu trong khung và giữ máy yên để tự chụp."
+            else "Đã thấy viền. Bạn có thể chụp hoặc chỉnh khung."
         } else if (now - lastDetected > STALE_FRAME_MS) {
           overlay.showFrame(null, editable = false)
-          hint.text = "Đưa tài liệu vào khung hình"
+          hint.text = cameraHint()
+        }
+        if (autoCaptureEnabled && shutter.isEnabled && SystemClock.elapsedRealtime() - now <= STALE_FRAME_MS &&
+          autoCapture.shouldCapture(detected, now)
+        ) {
+          takePhoto()
         }
       }
     } finally {
@@ -223,22 +237,34 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
     if (detectorFailed) return
     detectorFailed = true
     Log.w("CameraDocumentScanner", "Could not detect a live outline", error)
+    runOnUiThread {
+      if (isFinishing || isDestroyed || !autoDetect) return@runOnUiThread
+      autoCapture.reset()
+      hint.text = cameraHint()
+    }
+  }
+
+  private fun cameraHint() = when {
+    detectorFailed -> "Hãy bấm Chụp để chụp tài liệu."
+    autoCaptureEnabled -> "Đưa tài liệu vào khung hình để tự chụp."
+    else -> "Đưa tài liệu vào khung hình"
   }
 
   private fun toggleEdit() {
     if (capturing) return
     frameGeneration++
+    autoCapture.reset()
     if (autoDetect) {
       autoDetect = false
       val frame = overlay.currentCorners() ?: doubleArrayOf(.08, .08, .92, .08, .92, .92, .08, .92)
       overlay.showFrame(frame, editable = true)
-      editButton.text = "Tự động"
+      editButton.text = "Bắt viền"
       hint.text = "Kéo các góc, rồi giữ điện thoại yên khi chụp."
     } else {
       overlay.showFrame(null, editable = false)
       autoDetect = true
       editButton.text = "Chỉnh khung"
-      hint.text = "Đưa tài liệu vào khung hình"
+      hint.text = cameraHint()
     }
   }
 
@@ -247,6 +273,8 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
     if (capturing) return
     val wasAutomatic = autoDetect
     val points = if (wasAutomatic) null else overlay.currentCorners()
+    frameGeneration++
+    autoCapture.reset()
     autoDetect = false
     capturing = true
     editButton.isEnabled = false
@@ -287,6 +315,7 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
   private fun captureFailed(wasAutomatic: Boolean, points: DoubleArray?, error: Exception) {
     Log.w("CameraDocumentScanner", "Could not save the camera photo", error)
     capturing = false
+    autoCaptureEnabled = false
     autoDetect = wasAutomatic
     overlay.showFrame(points, editable = !wasAutomatic)
     hint.text = "Không chụp được ảnh. Hãy thử lại."
@@ -298,6 +327,12 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
   private fun cameraUnavailable() {
     setResult(RESULT_FIRST_USER)
     finish()
+  }
+
+  override fun onPause() {
+    frameGeneration++
+    autoCapture.reset()
+    super.onPause()
   }
 
   override fun onDestroy() {
@@ -328,6 +363,7 @@ internal class LiveDocumentCameraActivity : ComponentActivity() {
   companion object {
     const val EXTRA_PHOTO_URI = "camera-scanner.photo-uri"
     const val EXTRA_MANUAL_CORNERS = "camera-scanner.manual-corners"
+    const val EXTRA_AUTO_CAPTURE = "camera-scanner.auto-capture"
     private const val ANALYSIS_INTERVAL_MS = 240L
     private const val STALE_FRAME_MS = 750L
   }

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { colors, radius, space, type } from './theme';
 
@@ -82,6 +82,7 @@ export function ScreenHeader({ title, subtitle, onBack, icon }: {
 const tabs = [
   { value: 'scan', label: 'Quét', icon: 'scan-outline' },
   { value: 'library', label: 'Tài liệu', icon: 'folder-open-outline' },
+  { value: 'settings', label: 'Cài đặt', icon: 'settings-outline' },
   { value: 'info', label: 'Thông tin', icon: 'information-circle-outline' },
 ] as const;
 
@@ -94,7 +95,7 @@ export function AppTabs({ active, onChange, disabled = false }: {
 }) {
   return (
     <View style={styles.tabs} accessibilityRole="tablist">
-      {tabs.map(({ value, label, icon }) => {
+      {tabs.filter(({ value }) => value !== 'settings' || Platform.OS === 'android').map(({ value, label, icon }) => {
         const selected = value === active;
         const color = selected ? colors.accent : colors.muted;
         return (

@@ -98,11 +98,27 @@ class DocumentScannerModule : Module() {
       true
     }
 
+    AsyncFunction("getLiveCameraAutoCapture") {
+      val context = requireNotNull(appContext.reactContext)
+      liveCameraPreferences(context).getBoolean("autoCapture", false)
+    }
+
+    AsyncFunction("setLiveCameraAutoCapture") { enabled: Boolean ->
+      val context = requireNotNull(appContext.reactContext)
+      check(liveCameraPreferences(context).edit().putBoolean("autoCapture", enabled).commit()) {
+        "Could not save the camera settings"
+      }
+    }
+
     AsyncFunction("captureLiveDocument").SuspendBody<Map<String, Any>> {
       withContext(Dispatchers.Main.immediate) {
         val activity = activeActivity()
+        val intent = Intent(activity, LiveDocumentCameraActivity::class.java).putExtra(
+          LiveDocumentCameraActivity.EXTRA_AUTO_CAPTURE,
+          liveCameraPreferences(activity).getBoolean("autoCapture", false)
+        )
         val result = try {
-          launchActivity(activity, StartActivityForResult(), Intent(activity, LiveDocumentCameraActivity::class.java))
+          launchActivity(activity, StartActivityForResult(), intent)
         } catch (error: CancellationException) {
           throw error
         } catch (error: Exception) {
@@ -173,6 +189,9 @@ class DocumentScannerModule : Module() {
   private fun scannedPageFiles(context: Context) = ScannedPageFiles(
     appContext.cacheDirectory, context.contentResolver, File(appContext.persistentFilesDirectory, "scanned-documents")
   )
+
+  private fun liveCameraPreferences(context: Context) =
+    context.getSharedPreferences("document-camera", Context.MODE_PRIVATE)
 
   private fun activeActivity(): ComponentActivity {
     val activity = appContext.currentActivity as? ComponentActivity

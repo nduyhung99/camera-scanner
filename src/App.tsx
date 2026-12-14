@@ -13,6 +13,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import AboutScreen from './AboutScreen';
+import CameraSettingsScreen from './CameraSettingsScreen';
 import { captureDocument } from './capture';
 import CropScreen from './CropScreen';
 import DocumentLibraryScreen from './DocumentLibraryScreen';
@@ -116,7 +117,7 @@ export default function App() {
     return () => back.remove();
   }, [activeId, nameRequest, ocrPage, pendingCrop, pendingEnhancement, showExport, tab]);
 
-  function requestCapture(target: CaptureTarget) {
+  function requestAppend(target: CaptureTarget) {
     if (scanInProgress.current || mutationInProgress.current || pendingCrop) return;
     if (hasCameraChoice) setCaptureChoice(target);
     else void scanPages('scanner', target);
@@ -337,11 +338,13 @@ export default function App() {
                 setMessage('Đã bỏ các trang chưa lưu.');
               },
             } : undefined}
-            onBack={closeDocument} onAdd={() => requestCapture({ append: true, documentId: activeDocument.id })}
+            onBack={closeDocument} onAdd={() => requestAppend({ append: true, documentId: activeDocument.id })}
             onExport={() => setShowExport(true)} onOcr={supportsDocumentText ? () => setOcrPage(0) : undefined} onRename={() => requestName('rename')}
             onMovePage={(name, direction) => void editPages(() => moveDocumentPage(activeDocument.id, name, direction))}
             onRemovePage={(name) => void editPages(() => removeDocumentPage(activeDocument.id, name))}
             onDelete={() => void removeDocument(activeDocument.id)} />
+        ) : tab === 'settings' ? (
+          <CameraSettingsScreen />
         ) : tab === 'info' ? (
           <AboutScreen />
         ) : tab === 'library' ? (
@@ -355,7 +358,7 @@ export default function App() {
               setActiveId(id);
               setOcrPage(supportsDocumentText ? pageIndex : undefined);
             }}
-            onScan={() => requestCapture({ append: false })} />
+            onScan={() => void scanPages('scanner', { append: false })} />
         ) : (
           <>
             <ScreenHeader title="Camera Scanner" icon="scan-outline" />
@@ -403,12 +406,15 @@ export default function App() {
               <ActionButton
                 primary={!session} icon="scan-outline" busy={scanning}
                 label={scanning ? 'Đang quét…' : session ? 'Quét tài liệu mới' : 'Quét tài liệu'}
-                onPress={() => requestCapture({ append: false })}
+                onPress={() => void scanPages('scanner', { append: false })}
               />
-              {hasCameraChoice && session ? (
+              {hasCameraChoice ? (
                 <ActionButton icon="camera-outline" disabled={scanning}
-                  label="Thêm trang"
-                  onPress={() => requestCapture({ append: true })} />
+                  label={session ? 'Thêm trang' : 'Chụp bằng camera'}
+                  onPress={() => {
+                    if (session) requestAppend({ append: true });
+                    else void scanPages('camera', { append: false });
+                  }} />
               ) : null}
             </View>
           </>
