@@ -1,4 +1,13 @@
 const english = {
+  "Sao lưu và khôi phục": "Backup and restore",
+  "Lưu tài liệu và thư mục vào một tệp .camscan để chuyển sang thiết bị khác. Khi khôi phục, tài liệu được thêm vào thư viện dưới dạng bản sao.": "Save your documents and folders in a .camscan file to move them to another device. Restoring adds copies to the library.",
+  "Tạo bản sao lưu": "Create backup",
+  "Khôi phục từ tệp": "Restore from file",
+  "Lưu hoặc chia sẻ bản sao lưu": "Save or share backup",
+  "Đã khôi phục {0} tài liệu.": "Restored {0} {0:document:documents}.",
+  "Không thể tạo hoặc chia sẻ bản sao lưu. Hãy thử lại.": "Could not create or share the backup. Try again.",
+  "Tệp sao lưu bị hỏng hoặc không tương thích.": "The backup file is damaged or incompatible.",
+  "Không thể khôi phục bản sao lưu. Hãy kiểm tra tệp và dung lượng trống.": "Could not restore the backup. Check the file and available space.",
   "Phiên bản": "Version",
   "Nền tảng": "Platform",
   "Số bản dựng": "Build number",

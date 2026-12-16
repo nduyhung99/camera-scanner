@@ -15,7 +15,14 @@ const swatches = [
   { name: 'Đỏ', color: '#BD3958' },
 ] as const;
 
-export default function SettingsScreen() {
+export type BackupAction = 'export' | 'import';
+export type BackupNotice = { message: string; error?: boolean };
+
+export default function SettingsScreen({ backupAction, backupNotice, onBackup }: {
+  backupAction?: BackupAction;
+  backupNotice?: BackupNotice;
+  onBackup: (action: BackupAction) => void;
+}) {
   const { t, colors, dark, preferences, update, saving } = useAppearance();
   const ui = useUiStyles();
   const styles = useStyles(createStyles);
@@ -47,6 +54,20 @@ export default function SettingsScreen() {
     <View style={styles.screen}>
       <ScreenHeader title={t('Cài đặt')} icon="settings-outline" />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {Platform.OS === 'android' || Platform.OS === 'ios' ? (
+          <View style={ui.card}>
+            <Text accessibilityRole="header" style={ui.heading}>{t('Sao lưu và khôi phục')}</Text>
+            <Text style={ui.body}>{t('Lưu tài liệu và thư mục vào một tệp .camscan để chuyển sang thiết bị khác. Khi khôi phục, tài liệu được thêm vào thư viện dưới dạng bản sao.')}</Text>
+            <ActionButton label={t('Tạo bản sao lưu')} icon="archive-outline" primary
+              busy={backupAction === 'export'} disabled={!!backupAction} onPress={() => onBackup('export')} />
+            <ActionButton label={t('Khôi phục từ tệp')} icon="download-outline"
+              busy={backupAction === 'import'} disabled={!!backupAction} onPress={() => onBackup('import')} />
+            {backupNotice ? (
+              <Text accessibilityRole={backupNotice.error ? 'alert' : undefined} accessibilityLiveRegion="polite"
+                style={backupNotice.error ? styles.error : ui.body}>{backupNotice.message}</Text>
+            ) : null}
+          </View>
+        ) : null}
         <View style={ui.card}>
           <Text accessibilityRole="header" style={ui.heading}>{t('Ngôn ngữ')}</Text>
           <OptionRow selected={preferences.language} options={[

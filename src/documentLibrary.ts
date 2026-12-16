@@ -1,7 +1,10 @@
-import { Directory, File, Paths } from 'expo-file-system';
+import { Directory, File, FileMode, Paths } from 'expo-file-system';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
 import type { OcrEngine } from './documentText';
+import {
+  InvalidLibraryBackup, readBackupManifest, restoreBackupImage, writeLibraryBackup,
+} from './libraryBackupFormat';
 
 export const maxDocumentTitleLength = 100;
 export const maxFolderNameLength = 60;
@@ -211,14 +214,22 @@ async function update(db: SQLiteDatabase, row: RecordRow, { folderId, tags, favo
   return document;
 }
 
-export function listDocuments() {
-  return withLibrary(async (db) => (
+async function readDocuments(db: SQLiteDatabase) {
+  return (
     await db.getAllAsync<RecordRow>('SELECT * FROM documents ORDER BY updated_at DESC, id')
-  ).map(storedDocument));
+  ).map(storedDocument);
+}
+
+function readFolders(db: SQLiteDatabase) {
+  return db.getAllAsync<DocumentFolder>('SELECT id, name FROM document_folders ORDER BY name_key');
+}
+
+export function listDocuments() {
+  return withLibrary(readDocuments);
 }
 
 export function listDocumentFolders() {
-  return withLibrary((db) => db.getAllAsync<DocumentFolder>('SELECT id, name FROM document_folders ORDER BY name_key'));
+  return withLibrary(readFolders);
 }
 
 export function cleanLibraryLabel(value: string) {
@@ -376,5 +387,88 @@ export function deleteDocument(id: string) {
     const document = await requireDocument(db, id);
     await db.runAsync('DELETE FROM documents WHERE id = ?', id);
     discard(folder(document.id));
+  });
+}
+
+export function createLibraryBackup() {
+  return withLibrary(async (db) => {
+    const directory = new Directory(Paths.cache, `scan-backup-${await nextId(db)}`);
+    const date = new Date().toISOString().replace(/[:.]/g, '-');
+    const file = new File(directory, `Camera-Scanner-${date}.camscan`);
+    directory.create();
+    try {
+      await writeLibraryBackup(file, await readFolders(db), await readDocuments(db));
+      return file;
+    } catch (error) {
+      discard(directory);
+      throw error;
+    }
+  });
+}
+
+export function restoreLibraryBackup(file: File) {
+  return withLibrary(async (db) => {
+    // Android document providers may return a stream that cannot seek or report its size.
+    const localCopy = file.uri.startsWith('content://')
+      ? new File(Paths.cache, `scan-restore-${await nextId(db)}.camscan`)
+      : undefined;
+    try {
+      if (localCopy) await file.copy(localCopy);
+      const source = (localCopy ?? file).open(FileMode.ReadOnly);
+      const created: Directory[] = [];
+      try {
+        const manifest = await readBackupManifest(source);
+        await db.withTransactionAsync(async () => {
+          const folderIds = new Map<string, string>();
+          for (const archived of manifest.folders) {
+            const name = cleanLibraryLabel(archived.name);
+            if (!name || name.length > maxFolderNameLength) throw new InvalidLibraryBackup('Invalid folder name');
+            const key = libraryLabelKey(name);
+            const existing = await db.getFirstAsync<{ id: string }>(
+              'SELECT id FROM document_folders WHERE name_key = ?', key,
+            );
+            const id = existing?.id ?? await nextId(db);
+            if (!existing) {
+              await db.runAsync('INSERT INTO document_folders (id, name, name_key) VALUES (?, ?, ?)', id, name, key);
+            }
+            folderIds.set(archived.id, id);
+          }
+
+          for (const archived of manifest.documents) {
+            if (!archived.title.trim() || archived.title.length > maxDocumentTitleLength ||
+              archived.tags.some((tag) => !tag.trim() || tag.length > maxTagNameLength)) {
+              throw new InvalidLibraryBackup('Invalid document title or tag');
+            }
+            const id = await nextId(db);
+            const directory = folder(id);
+            directory.create();
+            created.push(directory);
+            const pages: StoredDocument['pages'] = [];
+            for (const [index, page] of archived.pages.entries()) {
+              const name = `${id}-${index + 1}.jpg`;
+              const target = new File(directory, name);
+              await restoreBackupImage(source, target, page.size);
+              if (page.baseSize) await restoreBackupImage(source, new File(directory, baseName(name)), page.baseSize);
+              pages.push({ name, uri: target.uri, text: page.text, ocrEngine: page.ocrEngine });
+            }
+            const row = toRow(id, archived.title, pages.map(({ name }) => name), pages);
+            await db.runAsync(
+              'INSERT INTO documents (id, title, pages, ocr, updated_at, folder_id, tags, favorite) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+              id, row.title, row.pages, row.ocr, archived.updatedAt,
+              archived.folderId === null ? null : folderIds.get(archived.folderId)!,
+              JSON.stringify(archived.tags), Number(archived.favorite),
+            );
+          }
+        });
+        return manifest.documents.length;
+      } catch (error) {
+        created.forEach(discard);
+        throw error;
+      } finally {
+        source.close();
+      }
+    } finally {
+      if (localCopy) discard(localCopy);
+    }
   });
 }

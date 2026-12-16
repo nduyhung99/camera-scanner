@@ -1,3 +1,5 @@
+import { File } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import { useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
@@ -13,7 +15,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import AboutScreen from './AboutScreen';
-import SettingsScreen from './SettingsScreen';
+import SettingsScreen, { type BackupAction, type BackupNotice } from './SettingsScreen';
 import { captureDocument, pickDocumentImages } from './capture';
 import CropScreen from './CropScreen';
 import DocumentFoldersScreen from './DocumentFoldersScreen';
@@ -23,8 +25,8 @@ import DocumentNameScreen from './DocumentNameScreen';
 import DocumentOcrScreen from './DocumentOcrScreen';
 import DocumentOrganizationScreen from './DocumentOrganizationScreen';
 import {
-  appendDocumentPages, deleteDocument, listDocumentFolders, listDocuments, moveDocumentPage, removeDocumentFolder,
-  removeDocumentPage, renameDocument, replaceDocumentPage, saveDocumentFolder, saveDocumentOrganization,
+  appendDocumentPages, createLibraryBackup, deleteDocument, listDocumentFolders, listDocuments, moveDocumentPage,
+  removeDocumentFolder, removeDocumentPage, renameDocument, replaceDocumentPage, restoreLibraryBackup, saveDocumentFolder, saveDocumentOrganization,
   saveDocumentPageText, saveNewDocument, type DocumentFolder, type DocumentOrganization,
   type PageInput, type StoredDocument,
 } from './documentLibrary';
@@ -32,6 +34,7 @@ import EnhanceScreen from './EnhanceScreen';
 import ExportScreen from './ExportScreen';
 import { normalizeDocumentPhoto, prepareDocumentPhoto, type DocumentPhoto } from './documentCrop';
 import { recognizeDocumentText, supportsDocumentText } from './documentText';
+import { InvalidLibraryBackup } from './libraryBackupFormat';
 import SavedDocumentScreen from './SavedDocumentScreen';
 import { scanDocument } from './scanner';
 import { AppearanceProvider, useAppearance, useStyles } from './AppearanceProvider';
@@ -74,6 +77,8 @@ function AppContent() {
   const [nameRequest, setNameRequest] = useState<'new' | 'rename'>();
   const [nameError, setNameError] = useState<string>();
   const [mutating, setMutating] = useState(false);
+  const [backupAction, setBackupAction] = useState<BackupAction>();
+  const [backupNotice, setBackupNotice] = useState<BackupNotice>();
   const mutationInProgress = useRef(false);
   const [failedAppends, setFailedAppends] = useState<Record<string, PageInput[]>>({});
   const pendingPages = activeId ? failedAppends[activeId] : undefined;
@@ -253,18 +258,50 @@ function AppContent() {
     }
   }
 
-  async function mutate<T>(operation: () => Promise<T>, onError: () => void): Promise<T | undefined> {
+  async function mutate<T>(operation: () => Promise<T>, onError: (error: unknown) => void): Promise<T | undefined> {
     if (mutationInProgress.current) return;
     mutationInProgress.current = true;
     setMutating(true);
     try {
       return await operation();
-    } catch {
-      onError();
+    } catch (error) {
+      onError(error);
     } finally {
       mutationInProgress.current = false;
       setMutating(false);
     }
+  }
+
+  async function runBackup(action: BackupAction) {
+    await mutate(async () => {
+      setBackupAction(action);
+      setBackupNotice(undefined);
+      try {
+        if (action === 'export') {
+          if (!await Sharing.isAvailableAsync()) throw new Error('Sharing is unavailable');
+          const archive = await createLibraryBackup();
+          await Sharing.shareAsync(archive.uri, {
+            mimeType: 'application/octet-stream', UTI: 'public.data', dialogTitle: t('Lưu hoặc chia sẻ bản sao lưu'),
+          });
+        } else {
+          const picked = await File.pickFileAsync({});
+          if (picked.canceled) return;
+          const count = await restoreLibraryBackup(picked.result);
+          setLibraryStatus('loading');
+          setLibraryAttempt((attempt) => attempt + 1);
+          setBackupNotice({ message: t('Đã khôi phục {0} tài liệu.', count) });
+        }
+      } finally {
+        setBackupAction(undefined);
+      }
+    }, (error) => {
+      const message = action === 'export'
+        ? t('Không thể tạo hoặc chia sẻ bản sao lưu. Hãy thử lại.')
+        : error instanceof InvalidLibraryBackup
+          ? t('Tệp sao lưu bị hỏng hoặc không tương thích.')
+          : t('Không thể khôi phục bản sao lưu. Hãy kiểm tra tệp và dung lượng trống.');
+      setBackupNotice({ message, error: true });
+    });
   }
 
   function upsertDocument(document: StoredDocument) {
@@ -459,7 +496,8 @@ function AppContent() {
             onRemovePage={(name) => void editPages(() => removeDocumentPage(activeDocument.id, name))}
             onDelete={() => void removeDocument(activeDocument.id)} />
         ) : tab === 'settings' ? (
-          <SettingsScreen />
+          <SettingsScreen backupAction={backupAction} backupNotice={backupNotice}
+            onBackup={(action) => void runBackup(action)} />
         ) : tab === 'info' ? (
           <AboutScreen />
         ) : showFolders ? (
