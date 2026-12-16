@@ -14,7 +14,7 @@ function searchKey(value: string) {
   return value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ');
 }
 
-type DocumentRow = { kind: 'document'; document: StoredDocument; page?: number; nested?: boolean };
+type DocumentRow = { kind: 'document'; document: StoredDocument; page?: number; lastInFolder?: boolean };
 type FolderRow = { kind: 'folder'; folder: DocumentFolder; count: number; expanded: boolean; expansionKey: string };
 type LibraryRow = DocumentRow | FolderRow;
 
@@ -31,7 +31,7 @@ export default function DocumentLibraryScreen({
   onOpen: (id: string, pageIndex?: number) => void;
   onScan: () => void;
   onFilter: (changes: Partial<LibraryFilters>) => void;
-  onFolderExpansion: (key: string, expanded: boolean) => void;
+  onFolderExpansion: (keys: string[], expanded: boolean) => void;
   onFolders: () => void;
 }) {
   const { t, colors, preferences } = useAppearance();
@@ -68,20 +68,26 @@ export default function DocumentLibraryScreen({
   for (const result of results) {
     const id = result.document.folderId;
     if (id && folderNames.has(id)) {
-      const pages = grouped.get(id) ?? [];
-      pages.push({ kind: 'document', ...result, nested: true });
-      grouped.set(id, pages);
+      const children = grouped.get(id) ?? [];
+      children.push({ kind: 'document', ...result });
+      grouped.set(id, children);
     } else {
       unfiled.push({ kind: 'document', ...result });
     }
   }
-  const rows = folders.flatMap<LibraryRow>((folder) => {
+  const visibleFolders = folders.flatMap<FolderRow>((folder) => {
     const children = grouped.get(folder.id) ?? [];
     if (filterActive && !children.length) return [];
     const expansionKey = (filterActive ? 'matches:' : 'library:') + folder.id;
     const expanded = folderExpansion[expansionKey] ?? filterActive;
-    const row: FolderRow = { kind: 'folder', folder, expanded, expansionKey, count: children.length };
-    return expanded ? [row, ...children] : [row];
+    return [{ kind: 'folder', folder, expanded, expansionKey, count: children.length }];
+  });
+  const allExpanded = visibleFolders.every((folder) => folder.expanded);
+  const rows = visibleFolders.flatMap<LibraryRow>((row) => {
+    const children = grouped.get(row.folder.id) ?? [];
+    return row.expanded
+      ? [row, ...children.map((child, index) => ({ ...child, lastInFolder: index === children.length - 1 }))]
+      : [row];
   });
   rows.push(...unfiled);
 
@@ -121,6 +127,15 @@ export default function DocumentLibraryScreen({
           ) : null}
         </View>
       ) : null}
+      {!loading && !error && visibleFolders.length > 0 ? (
+        <View style={styles.folderToolbar}>
+          <ActionButton
+            label={t(allExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả')}
+            icon={allExpanded ? 'contract-outline' : 'expand-outline'}
+            onPress={() => onFolderExpansion(visibleFolders.map(({ expansionKey }) => expansionKey), !allExpanded)}
+          />
+        </View>
+      ) : null}
       {loading ? (
         <ActivityIndicator accessibilityLabel={t('Đang tải tài liệu')} color={colors.accent} style={styles.center} />
       ) : error ? (
@@ -147,13 +162,16 @@ export default function DocumentLibraryScreen({
               <ActionButton label={t('Quét tài liệu')} primary icon="scan-outline" onPress={onScan} />
             </View>
           )}
-          renderItem={({ item: row }) => row.kind === 'folder' ? (
+          renderItem={({ item: row, index }) => row.kind === 'folder' ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t(row.expanded ? 'Thu gọn thư mục {0}' : 'Mở rộng thư mục {0}', row.folder.name)}
               accessibilityState={{ expanded: row.expanded }}
-              onPress={() => onFolderExpansion(row.expansionKey, !row.expanded)}
-              style={({ pressed }) => [styles.folderRow, row.expanded && styles.folderExpanded, pressed && styles.pressed]}
+              onPress={() => onFolderExpansion([row.expansionKey], !row.expanded)}
+              style={({ pressed }) => [
+                styles.folderRow, index > 0 && styles.rowSpacing, row.expanded && styles.folderExpanded,
+                row.expanded && row.count > 0 && styles.folderWithChildren, pressed && styles.pressed,
+              ]}
             >
               <View style={styles.folderIcon}>
                 <Ionicons name={row.expanded ? 'folder-open-outline' : 'folder-outline'} color={colors.accent} size={22} />
@@ -170,7 +188,13 @@ export default function DocumentLibraryScreen({
             <Pressable
               accessibilityRole="button" accessibilityLabel={t('{0}, {1} trang', row.document.title, row.document.pages.length)}
               onPress={() => onOpen(row.document.id, row.page ? row.page - 1 : undefined)}
-              style={({ pressed }) => [ui.card, styles.row, row.nested && styles.nested, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                ui.card, styles.row,
+                row.lastInFolder !== undefined
+                  ? [styles.folderDocument, row.lastInFolder && styles.lastFolderDocument]
+                  : index > 0 && styles.rowSpacing,
+                pressed && styles.pressed,
+              ]}
             >
               <Image source={{ uri: row.document.pages[0]?.uri }} resizeMode="contain" resizeMethod="resize" style={styles.cover} />
               <View style={styles.summary}>
@@ -215,7 +239,9 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   input: { flex: 1, minHeight: 48, fontSize: type.body, color: colors.text },
   filters: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm },
   filter: { minHeight: 44 },
-  list: { padding: space.lg, gap: space.md },
+  folderToolbar: { alignItems: 'flex-end', paddingHorizontal: space.lg, paddingTop: space.sm },
+  list: { padding: space.lg },
+  rowSpacing: { marginTop: space.md },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.md, padding: space.xl },
   empty: { alignItems: 'center', gap: space.lg },
   row: { flexDirection: 'row', alignItems: 'center' },
@@ -223,12 +249,17 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', minHeight: 66, padding: space.md, gap: space.md,
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md,
   },
-  folderExpanded: { borderColor: colors.accent },
+  folderExpanded: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  folderWithChildren: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottomWidth: 0 },
   folderIcon: {
     width: 42, height: 42, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.accentSoft, borderRadius: radius.sm,
   },
-  nested: { marginLeft: space.lg },
+  folderDocument: {
+    borderColor: colors.accent, borderTopColor: colors.border, borderBottomWidth: 0,
+    borderRadius: 0, paddingLeft: space.xl,
+  },
+  lastFolderDocument: { borderBottomWidth: 1, borderBottomLeftRadius: radius.md, borderBottomRightRadius: radius.md },
   cover: { width: 54, height: 70, borderRadius: radius.sm, backgroundColor: colors.field },
   summary: { flex: 1 },
   title: { fontWeight: '800', color: colors.text, fontSize: type.body },

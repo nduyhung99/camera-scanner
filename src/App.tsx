@@ -467,7 +467,9 @@ function AppContent() {
             onBack={() => setShowFolders(false)} />
         ) : tab === 'library' ? (
           <DocumentLibraryScreen documents={documents} folders={folders} filters={libraryFilters} folderExpansion={folderExpansion}
-            onFolderExpansion={(key, expanded) => setFolderExpansion((previous) => ({ ...previous, [key]: expanded }))}
+            onFolderExpansion={(keys, expanded) => setFolderExpansion((previous) => ({
+              ...previous, ...Object.fromEntries(keys.map((key) => [key, expanded])),
+            }))}
             onFilter={(changes) => setLibraryFilters((previous) => ({ ...previous, ...changes }))}
             onFolders={() => setShowFolders(true)} loading={libraryStatus === 'loading'}
             error={libraryStatus === 'error'} onRetry={() => {

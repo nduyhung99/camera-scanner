@@ -270,6 +270,8 @@ const english = {
   "Mở rộng thư mục {0}": "Expand folder {0}",
   "Thu gọn thư mục {0}": "Collapse folder {0}",
   "Thư mục trống": "Empty folder",
+  "Mở rộng tất cả": "Expand all",
+  "Thu gọn tất cả": "Collapse all",
 } as const;
 
 export type Language = 'vi' | 'en';
