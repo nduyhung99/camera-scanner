@@ -1,5 +1,6 @@
 package expo.modules.documentscanner
 
+import android.accounts.Account
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -14,6 +15,12 @@ import androidx.activity.result.contract.ActivityResultContracts.StartActivityFo
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.Scope
+import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
@@ -26,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -33,6 +41,24 @@ import kotlin.coroutines.resumeWithException
 class DocumentScannerModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("CameraDocumentScanner")
+
+    AsyncFunction("authorizeDrive").SuspendBody<String?, String?> { email ->
+      withContext(Dispatchers.Main.immediate) { authorizeDrive(email) }
+    }
+
+    AsyncFunction("clearDriveToken").SuspendBody<Unit, String> { token ->
+      withContext(Dispatchers.Main.immediate) {
+        Identity.getAuthorizationClient(activeActivity())
+          .clearToken(ClearTokenRequest.builder().setToken(token).build()).awaitResult()
+      }
+    }
+
+    AsyncFunction("driveFingerprint").SuspendBody<String, String> { value ->
+      withContext(Dispatchers.Default) {
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+          .joinToString("") { "%02x".format(it) }
+      }
+    }
 
     AsyncFunction("prepareDocumentPhoto") { uri: String ->
       photoProcessor().prepare(uri)
@@ -215,6 +241,40 @@ class DocumentScannerModule : Module() {
 
   private fun liveCameraPreferences(context: Context) =
     context.getSharedPreferences("document-camera", Context.MODE_PRIVATE)
+
+  private suspend fun authorizeDrive(email: String?): String? {
+    val activity = activeActivity()
+    val client = Identity.getAuthorizationClient(activity)
+    val request = AuthorizationRequest.builder()
+      .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/drive.appdata")))
+      .setOptOutIncludingGrantedScopes(true)
+    if (!email.isNullOrBlank()) request.setAccount(Account(email, "com.google"))
+    try {
+      var result = client.authorize(request.build()).awaitResult()
+      if (result.hasResolution()) {
+        val resolution = checkNotNull(result.pendingIntent)
+        val response = launchActivity(activity, StartIntentSenderForResult(),
+          IntentSenderRequest.Builder(resolution.intentSender).build())
+        if (response.resultCode == Activity.RESULT_CANCELED) return null
+        result = client.getAuthorizationResultFromIntent(response.data)
+      }
+      return checkNotNull(result.accessToken)
+    } catch (error: ApiException) {
+      if (error.statusCode == 16 || error.statusCode == 12501) return null
+      throw CodedException("ERR_DRIVE_AUTH", "Google authorization failed (${error.statusCode}).", error)
+    }
+  }
+
+  private suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine { continuation ->
+    addOnCompleteListener { task ->
+      if (!continuation.isActive) return@addOnCompleteListener
+      when {
+        task.isCanceled -> continuation.cancel()
+        task.isSuccessful -> continuation.resume(task.result)
+        else -> continuation.resumeWithException(requireNotNull(task.exception))
+      }
+    }
+  }
 
   private fun activeActivity(): ComponentActivity {
     val activity = appContext.currentActivity as? ComponentActivity

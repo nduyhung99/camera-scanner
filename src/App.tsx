@@ -272,6 +272,11 @@ function AppContent() {
     }
   }
 
+  function refreshLibrary() {
+    setLibraryStatus('loading');
+    setLibraryAttempt((attempt) => attempt + 1);
+  }
+
   async function runBackup(action: BackupAction) {
     await mutate(async () => {
       setBackupAction(action);
@@ -287,8 +292,7 @@ function AppContent() {
           const picked = await File.pickFileAsync({});
           if (picked.canceled) return;
           const count = await restoreLibraryBackup(picked.result);
-          setLibraryStatus('loading');
-          setLibraryAttempt((attempt) => attempt + 1);
+          refreshLibrary();
           setBackupNotice({ message: t('Đã khôi phục {0} tài liệu.', count) });
         }
       } finally {
@@ -496,8 +500,9 @@ function AppContent() {
             onRemovePage={(name) => void editPages(() => removeDocumentPage(activeDocument.id, name))}
             onDelete={() => void removeDocument(activeDocument.id)} />
         ) : tab === 'settings' ? (
-          <SettingsScreen backupAction={backupAction} backupNotice={backupNotice}
-            onBackup={(action) => void runBackup(action)} />
+          <SettingsScreen backupAction={backupAction} backupNotice={backupNotice} busy={mutating}
+            onBackup={(action) => void runBackup(action)} onLibraryChanged={refreshLibrary}
+            runExclusive={async (operation) => { await mutate(operation, () => undefined); }} />
         ) : tab === 'info' ? (
           <AboutScreen />
         ) : showFolders ? (

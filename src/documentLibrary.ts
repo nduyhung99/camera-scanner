@@ -1,9 +1,11 @@
-import { Directory, File, FileMode, Paths } from 'expo-file-system';
+import { Directory, File, FileMode, Paths, type FileHandle } from 'expo-file-system';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
+import { driveFingerprint, type SyncRemote } from './driveClient';
+import { syncLibrary, syncSchema, type SyncStore } from './librarySync';
 import type { OcrEngine } from './documentText';
 import {
-  InvalidLibraryBackup, readBackupManifest, restoreBackupImage, writeLibraryBackup,
+  InvalidLibraryBackup, readBackupManifest, restoreBackupImage, writeLibraryBackup, type BackupManifest,
 } from './libraryBackupFormat';
 
 export const maxDocumentTitleLength = 100;
@@ -69,6 +71,7 @@ async function initialize() {
         favorite INTEGER NOT NULL DEFAULT 0
       );
     `);
+    await db.execAsync(syncSchema);
     const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(documents)');
     if (!columns.some(({ name }) => name === 'ocr')) {
       await db.execAsync("ALTER TABLE documents ADD COLUMN ocr TEXT NOT NULL DEFAULT '{}'");
@@ -406,69 +409,186 @@ export function createLibraryBackup() {
   });
 }
 
+type ArchivedDocument = BackupManifest['documents'][number];
+
+async function withArchive<T>(file: File, operation: (source: FileHandle, manifest: BackupManifest) => Promise<T>) {
+  const source = file.open(FileMode.ReadOnly);
+  try {
+    return await operation(source, await readBackupManifest(source));
+  } finally {
+    source.close();
+  }
+}
+
+function validateArchivedFolder(name: string) {
+  const label = cleanLibraryLabel(name);
+  if (!label || label.length > maxFolderNameLength) throw new InvalidLibraryBackup('Invalid folder name');
+  return label;
+}
+
+async function writeArchivedDocument(
+  db: SQLiteDatabase, source: FileHandle, archived: ArchivedDocument, id: string, batch: string, folderId: string | null,
+  files: File[],
+) {
+  if (!archived.title.trim() || archived.title.length > maxDocumentTitleLength ||
+    archived.tags.some((tag) => !tag.trim() || tag.length > maxTagNameLength)) {
+    throw new InvalidLibraryBackup('Invalid document title or tag');
+  }
+  const directory = folder(id);
+  const pages: StoredDocument['pages'] = [];
+  for (const [index, page] of archived.pages.entries()) {
+    const name = `${batch}-${index + 1}.jpg`;
+    const target = new File(directory, name);
+    files.push(target);
+    await restoreBackupImage(source, target, page.size);
+    if (page.baseSize) {
+      const base = new File(directory, baseName(name));
+      files.push(base);
+      await restoreBackupImage(source, base, page.baseSize);
+    }
+    pages.push({ name, uri: target.uri, text: page.text, ocrEngine: page.ocrEngine });
+  }
+  const row = {
+    ...toRow(id, archived.title, pages.map(({ name }) => name), pages),
+    updated_at: archived.updatedAt, folder_id: folderId, tags: JSON.stringify(archived.tags),
+    favorite: Number(archived.favorite),
+  };
+  await db.runAsync(`
+    INSERT INTO documents (id, title, pages, ocr, updated_at, folder_id, tags, favorite) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET title = excluded.title, pages = excluded.pages, ocr = excluded.ocr,
+      updated_at = excluded.updated_at, folder_id = excluded.folder_id, tags = excluded.tags, favorite = excluded.favorite
+  `, row.id, row.title, row.pages, row.ocr, row.updated_at, row.folder_id, row.tags, row.favorite);
+  return storedDocument(row);
+}
+
 export function restoreLibraryBackup(file: File) {
   return withLibrary(async (db) => {
     // Android document providers may return a stream that cannot seek or report its size.
     const localCopy = file.uri.startsWith('content://')
       ? new File(Paths.cache, `scan-restore-${await nextId(db)}.camscan`)
       : undefined;
+    const created: Directory[] = [];
     try {
       if (localCopy) await file.copy(localCopy);
-      const source = (localCopy ?? file).open(FileMode.ReadOnly);
-      const created: Directory[] = [];
-      try {
-        const manifest = await readBackupManifest(source);
-        await db.withTransactionAsync(async () => {
-          const folderIds = new Map<string, string>();
-          for (const archived of manifest.folders) {
-            const name = cleanLibraryLabel(archived.name);
-            if (!name || name.length > maxFolderNameLength) throw new InvalidLibraryBackup('Invalid folder name');
-            const key = libraryLabelKey(name);
-            const existing = await db.getFirstAsync<{ id: string }>(
-              'SELECT id FROM document_folders WHERE name_key = ?', key,
-            );
-            const id = existing?.id ?? await nextId(db);
-            if (!existing) {
-              await db.runAsync('INSERT INTO document_folders (id, name, name_key) VALUES (?, ?, ?)', id, name, key);
+      return await withArchive(localCopy ?? file, async (source, manifest) => {
+        try {
+          await db.withTransactionAsync(async () => {
+            const folderIds = new Map<string, string>();
+            for (const archived of manifest.folders) {
+              const name = validateArchivedFolder(archived.name);
+              const key = libraryLabelKey(name);
+              const existing = await db.getFirstAsync<{ id: string }>(
+                'SELECT id FROM document_folders WHERE name_key = ?', key,
+              );
+              const id = existing?.id ?? await nextId(db);
+              if (!existing) {
+                await db.runAsync('INSERT INTO document_folders (id, name, name_key) VALUES (?, ?, ?)', id, name, key);
+              }
+              folderIds.set(archived.id, id);
             }
-            folderIds.set(archived.id, id);
-          }
-
-          for (const archived of manifest.documents) {
-            if (!archived.title.trim() || archived.title.length > maxDocumentTitleLength ||
-              archived.tags.some((tag) => !tag.trim() || tag.length > maxTagNameLength)) {
-              throw new InvalidLibraryBackup('Invalid document title or tag');
+            for (const archived of manifest.documents) {
+              const id = await nextId(db);
+              const directory = folder(id);
+              directory.create();
+              created.push(directory);
+              await writeArchivedDocument(db, source, archived, id, id,
+                archived.folderId === null ? null : folderIds.get(archived.folderId)!, []);
             }
-            const id = await nextId(db);
-            const directory = folder(id);
-            directory.create();
-            created.push(directory);
-            const pages: StoredDocument['pages'] = [];
-            for (const [index, page] of archived.pages.entries()) {
-              const name = `${id}-${index + 1}.jpg`;
-              const target = new File(directory, name);
-              await restoreBackupImage(source, target, page.size);
-              if (page.baseSize) await restoreBackupImage(source, new File(directory, baseName(name)), page.baseSize);
-              pages.push({ name, uri: target.uri, text: page.text, ocrEngine: page.ocrEngine });
-            }
-            const row = toRow(id, archived.title, pages.map(({ name }) => name), pages);
-            await db.runAsync(
-              'INSERT INTO documents (id, title, pages, ocr, updated_at, folder_id, tags, favorite) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-              id, row.title, row.pages, row.ocr, archived.updatedAt,
-              archived.folderId === null ? null : folderIds.get(archived.folderId)!,
-              JSON.stringify(archived.tags), Number(archived.favorite),
-            );
-          }
-        });
-        return manifest.documents.length;
-      } catch (error) {
-        created.forEach(discard);
-        throw error;
-      } finally {
-        source.close();
-      }
+          });
+          return manifest.documents.length;
+        } catch (error) {
+          created.forEach(discard);
+          throw error;
+        }
+      });
     } finally {
       if (localCopy) discard(localCopy);
     }
+  });
+}
+
+function documentFingerprint(document: StoredDocument, remoteFolderId: string | null) {
+  const { title, updatedAt, tags, favorite, pages } = document;
+  return driveFingerprint({ title, updatedAt, tags, favorite, remoteFolderId, pages });
+}
+
+async function uniqueSyncedFolderName(db: SQLiteDatabase, name: string, id: string) {
+  let candidate = name;
+  for (let copy = 2; await db.getFirstAsync(
+    'SELECT id FROM document_folders WHERE name_key = ? AND id <> ?', libraryLabelKey(candidate), id,
+  ); copy++) {
+    const suffix = ` (${copy})`;
+    const prefix = name.slice(0, maxFolderNameLength - suffix.length).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
+    candidate = prefix + suffix;
+  }
+  return candidate;
+}
+
+export function syncDocumentLibrary(accountId: string, remote: SyncRemote) {
+  return withLibrary((db) => {
+    const store: SyncStore = {
+      async items(kind, folders) {
+        const savedFolders = await readFolders(db);
+        if (kind === 'folder') {
+          return Promise.all(savedFolders.map(async ({ id, name }) => ({
+            id, fingerprint: await driveFingerprint(name),
+            write: (file: File) => writeLibraryBackup(file, [{ id, name }], []),
+          })));
+        }
+        return Promise.all((await readDocuments(db)).map(async (document) => {
+          const localFolder = savedFolders.find(({ id }) => id === document.folderId);
+          const remoteFolder = localFolder ? { id: folders.get(localFolder.id)!, name: localFolder.name } : undefined;
+          return {
+            id: document.id, fingerprint: await documentFingerprint(document, remoteFolder?.id ?? null),
+            write: (file: File) => writeLibraryBackup(file, remoteFolder ? [remoteFolder] : [],
+              [{ ...document, folderId: remoteFolder?.id ?? null }]),
+          };
+        }));
+      },
+      async apply(revision, file, replacing, folders, commit) {
+        const id = replacing ?? await nextId(db);
+        return withArchive(file, async (source, manifest) => {
+          if (revision.kind === 'folder') {
+            const archived = manifest.folders[0];
+            if (!archived || manifest.folders.length !== 1 || manifest.documents.length) {
+              throw new InvalidLibraryBackup('Invalid Drive folder archive');
+            }
+            const name = await uniqueSyncedFolderName(db, validateArchivedFolder(archived.name), id);
+            const fingerprint = await driveFingerprint(name);
+            await db.withTransactionAsync(async () => {
+              await db.runAsync(`
+                INSERT INTO document_folders (id, name, name_key) VALUES (?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET name = excluded.name, name_key = excluded.name_key
+              `, id, name, libraryLabelKey(name));
+              await commit(id, fingerprint);
+            });
+            return id;
+          }
+
+          const archived = manifest.documents[0];
+          if (!archived || manifest.documents.length !== 1) throw new InvalidLibraryBackup('Invalid Drive document archive');
+          const localFolder = [...folders].find(([, family]) => family === archived.folderId)?.[0] ?? null;
+          const previous = replacing ? await requireDocument(db, replacing) : undefined;
+          const batch = replacing ? await nextId(db) : id;
+          const directory = folder(id);
+          const created: File[] = [];
+          if (!previous) directory.create();
+          try {
+            await db.withTransactionAsync(async () => {
+              const document = await writeArchivedDocument(db, source, archived, id, batch, localFolder, created);
+              await commit(id, await documentFingerprint(document, localFolder ? archived.folderId : null));
+            });
+          } catch (error) {
+            if (previous) created.forEach(discard);
+            else discard(directory);
+            throw error;
+          }
+          previous?.pages.forEach(({ name }) => discardPage(directory, name));
+          return id;
+        });
+      },
+    };
+
+    return syncLibrary(db, store, accountId, remote);
   });
 }

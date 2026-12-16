@@ -1,0 +1,25 @@
+# Giai đoạn 9 · Đồng bộ Google Drive trên Android
+
+Trong **Cài đặt → Đồng bộ Google Drive**, chọn **Kết nối Google Drive**, cấp quyền rồi chọn **Đồng bộ ngay**. Trên thiết bị thứ hai, dùng cùng tài khoản và chạy đồng bộ. Ngắt kết nối trong ứng dụng sẽ tạm dừng việc sử dụng liên kết. Bản đầu liên kết mỗi thư viện với một tài khoản Google.
+
+## Cấu hình OAuth cho bản APK
+
+1. Trong Google Cloud Console, chọn một dự án dùng chung cho các thiết bị và bật **Google Drive API**.
+2. Cấu hình Google Auth Platform và thêm phạm vi `https://www.googleapis.com/auth/drive.appdata`. Nếu ứng dụng ở chế độ thử nghiệm, thêm tài khoản sẽ đăng nhập ở mục **Test users**.
+3. Tạo OAuth client loại **Android**, điền package `com.nduyhung99.camerascanner` và SHA-1 của chứng chỉ ký APK thực tế. Có thể lấy dấu vân tay bằng `apksigner verify --print-certs camera-scanner.apk`. Nếu dùng cả APK debug và APK ký để phát hành, tạo một Android OAuth client cho mỗi dấu vân tay trong cùng dự án Google Cloud.
+4. Cài bản APK tương ứng trên thiết bị Android có Google Play Services. Google Play Services cấp access token sau khi người dùng đồng ý. Ứng dụng chỉ giữ token trong bộ nhớ cho thao tác đang chạy.
+
+## Dữ liệu và xung đột
+
+- Drive lưu phiên bản tài liệu và thư mục trong vùng riêng `appDataFolder`. Ảnh, thứ tự trang, OCR, nhãn, yêu thích và cả thư mục trống được đồng bộ. Ứng dụng vẫn dùng được ngoại tuyến.
+- Một tài liệu thay đổi được gửi dưới dạng một phiên bản đầy đủ của tài liệu đó. Tài liệu giữ nguyên được bỏ qua. Lịch sử phiên bản hiện vẫn chiếm dung lượng Drive.
+- Hai bản sửa cùng nguồn được giữ thành hai tài liệu. Khi hai máy đổi tên cùng một thư mục, một tên được chọn nhất quán từ các phiên bản trên Drive. Hai thư mục được tạo độc lập có tên trùng nhau sẽ có hậu tố phân biệt trên máy nhận.
+- Xóa tài liệu áp dụng trên máy đang dùng. Máy đó ghi nhớ phiên bản đã xóa để tránh khôi phục lại trong lần đồng bộ sau. Ảnh và tài liệu đã có trên Drive vẫn còn.
+- Mỗi tệp phiên bản được kiểm tra tính toàn vẹn trước khi cập nhật thư viện. Nếu mạng ngắt, mục đã hoàn tất được giữ lại và lần thử tiếp theo tiếp tục từ trạng thái đã lưu. Đồng bộ chỉ chạy khi người dùng bấm nút.
+
+## Nghiệm thu trên thiết bị
+
+- Kết nối và đồng bộ hai máy Android có cùng tài khoản. Xác nhận thư mục trống, tài liệu nhiều trang, ảnh gốc và OCR đều hiển thị đầy đủ.
+- Ngắt mạng khi đang đồng bộ, mở lại ứng dụng, kết nối mạng và đồng bộ lại. Xác nhận không tạo bản trùng do thử lại.
+- Sửa cùng một tài liệu trên hai máy đang ngoại tuyến. Đồng bộ cả hai và kiểm tra hai bản đều xuất hiện.
+- Xóa một tài liệu trên một máy. Đồng bộ hai lần và kiểm tra tài liệu vẫn dùng được trên máy còn lại.
