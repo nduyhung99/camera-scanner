@@ -27,9 +27,22 @@ const fields = 'id,appProperties';
 const mimeType = 'application/octet-stream';
 
 export class DriveHttpError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly reason?: 'api-disabled' | 'scope-required') {
     super(`Drive HTTP ${status}`);
   }
+}
+
+async function driveResponseError(response: Response) {
+  const body = await response.json().catch(() => null);
+  const details: unknown = body?.error?.details;
+  const reasons = Array.isArray(details) ? details.map((detail) => detail?.reason) : [];
+  reasons.push(body?.error?.errors?.[0]?.reason);
+  const reason = reasons.some((value) => value === 'SERVICE_DISABLED' || value === 'accessNotConfigured')
+    ? 'api-disabled'
+    : reasons.some((value) => value === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' || value === 'insufficientPermissions')
+      ? 'scope-required'
+      : undefined;
+  return new DriveHttpError(response.status, reason);
 }
 
 export function driveFingerprint(value: unknown) {
@@ -56,7 +69,10 @@ function parseRevision({ id, appProperties: p }: {
 export async function authorizeDrive(email?: string) {
   if (!native) throw new Error('Drive authorization is unavailable');
   const token = await native.authorizeDrive(email ?? null);
-  if (!token) return null;
+  if (!token) {
+    // A previous Android build could resolve without a token instead of returning a Google status.
+    throw Object.assign(new Error('Missing Google authorization result'), { code: 'ERR_DRIVE_AUTH_NO_RESULT' });
+  }
   const headers = { Authorization: `Bearer ${token}` };
 
   async function request(url: string, options?: { method: string; body: string; headers: Record<string, string> }, allowMissing = false) {
@@ -64,7 +80,7 @@ export async function authorizeDrive(email?: string) {
     const timeout = setTimeout(() => controller.abort(), 30_000);
     try {
       const response = await fetch(url, { ...options, headers: { ...headers, ...options?.headers }, signal: controller.signal });
-      if (!response.ok && !(allowMissing && response.status === 404)) throw new DriveHttpError(response.status);
+      if (!response.ok && !(allowMissing && response.status === 404)) throw await driveResponseError(response);
       return response;
     } finally {
       clearTimeout(timeout);

@@ -11,6 +11,34 @@ type Connection = { account: DriveAccount; connected: boolean; lastSync?: number
 type Action = 'connect' | 'disconnect' | 'sync';
 const preferenceKey = 'camera-scanner-drive-connection';
 
+function driveIssue(error: unknown, t: ReturnType<typeof useAppearance>['t']) {
+  const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+  if (code === 'ERR_DRIVE_AUTH_NO_RESULT' || code === 'ERR_DRIVE_AUTH_NO_TOKEN' ||
+    code === 'ERR_DRIVE_AUTH_16' || code === 'ERR_DRIVE_AUTH_12501') {
+    return t('Google chưa hoàn tất cấp quyền. Hãy thử lại, chọn đúng tài khoản và xác nhận quyền Drive. ({0})',
+      code.replace('ERR_DRIVE_', 'DRIVE-').replaceAll('_', '-'));
+  }
+  if (code === 'ERR_DRIVE_AUTH_10' || code === 'ERR_DRIVE_AUTH_12500') {
+    return t('Google từ chối đăng nhập. Hãy kiểm tra OAuth Android, SHA‑1 của APK và tài khoản thử nghiệm. ({0})',
+      code.replace('ERR_DRIVE_AUTH_', 'DRIVE-AUTH-'));
+  }
+  if (code === 'ERR_DRIVE_AUTH_7') {
+    return t('Google không kết nối được. Hãy kiểm tra mạng rồi thử lại. (DRIVE-AUTH-7)');
+  }
+  if (code === 'ERR_DRIVE_AUTH_LAUNCH' || code === 'ERR_SCAN_ACTIVITY') {
+    return t('Không thể mở bước cấp quyền. Hãy kiểm tra Google Play Services rồi mở lại ứng dụng. (DRIVE-AUTH-LAUNCH)');
+  }
+  if (typeof code === 'string' && /^ERR_DRIVE_AUTH_-?\d+$/.test(code)) {
+    return t('Google không hoàn tất đăng nhập. Hãy thử lại. ({0})', code.replace('ERR_DRIVE_AUTH_', 'DRIVE-AUTH-'));
+  }
+  if (error instanceof DriveHttpError) {
+    if (error.reason === 'api-disabled') return t('Hãy bật Google Drive API trong dự án Google Cloud của ứng dụng. (DRIVE-API-403)');
+    if (error.reason === 'scope-required') return t('Tài khoản chưa cấp quyền truy cập dữ liệu Camera Scanner trên Drive. (DRIVE-SCOPE-403)');
+    if (error.status === 401) return t('Google đã từ chối phiên đăng nhập. Hãy bấm lại để kết nối. (DRIVE-HTTP-401)');
+    return t('Google Drive trả về lỗi HTTP {0}. Hãy thử lại hoặc kiểm tra cấu hình Google Cloud.', error.status);
+  }
+}
+
 export default function DriveSettings({ disabled, runExclusive, onLibraryChanged }: {
   disabled: boolean;
   runExclusive: (operation: () => Promise<void>) => Promise<void>;
@@ -45,14 +73,13 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
     await runExclusive(async () => {
       setBusy(action);
       setNotice(undefined);
-      let session: Awaited<ReturnType<typeof authorizeDrive>> = null;
+      let session: Awaited<ReturnType<typeof authorizeDrive>> | undefined;
       try {
         if (action === 'disconnect' && connection) {
           await save({ ...connection, connected: false });
           return;
         }
         session = await authorizeDrive(connection?.account.email);
-        if (!session) return;
         const account = await session.account();
         if (connection && connection.account.id !== account.id) {
           setNotice({ text: t('Hãy dùng tài khoản Google đã liên kết với thư viện này.'), error: true });
@@ -73,11 +100,12 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
           // Play Services can otherwise return the same expired access token on the next attempt.
           await session.invalidate().catch(() => undefined);
         }
-        setNotice({ text: action === 'connect'
+        const fallback = action === 'connect'
           ? t('Không thể kết nối Google Drive. Hãy kiểm tra mạng và cấu hình đăng nhập.')
           : action === 'sync'
             ? t('Đồng bộ chưa hoàn tất. Hãy kiểm tra mạng và thử lại.')
-            : t('Không thể ngắt kết nối. Hãy thử lại.'), error: true });
+            : t('Không thể ngắt kết nối. Hãy thử lại.');
+        setNotice({ text: driveIssue(error, t) ?? fallback, error: true });
       } finally {
         if (action === 'sync') onLibraryChanged();
         setBusy(undefined);
@@ -90,6 +118,12 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
     <View style={ui.card}>
       <Text accessibilityRole="header" style={ui.heading}>{t('Đồng bộ Google Drive')}</Text>
       <Text style={ui.body}>{t('Bạn có thể đồng bộ thư viện với cùng tài khoản Google trên các thiết bị Android.')}</Text>
+      {notice || loadError ? (
+        <Text accessibilityRole={notice?.error || loadError ? 'alert' : undefined} accessibilityLiveRegion="polite"
+          style={[ui.body, (notice?.error || loadError) && { color: colors.error }]}>
+          {notice?.text ?? t('Không thể đọc cài đặt đồng bộ. Hãy mở lại ứng dụng.')}
+        </Text>
+      ) : null}
       {connection?.connected ? (
         <>
           <Text style={ui.body}>{connection.account.email}</Text>
@@ -105,12 +139,6 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
         <ActionButton label={t('Kết nối Google Drive')} icon="cloud-outline" primary disabled={unavailable}
           busy={busy === 'connect'} onPress={() => void run('connect')} />
       )}
-      {notice || loadError ? (
-        <Text accessibilityRole={notice?.error || loadError ? 'alert' : undefined} accessibilityLiveRegion="polite"
-          style={[ui.body, (notice?.error || loadError) && { color: colors.error }]}>
-          {notice?.text ?? t('Không thể đọc cài đặt đồng bộ. Hãy mở lại ứng dụng.')}
-        </Text>
-      ) : null}
     </View>
   );
 }

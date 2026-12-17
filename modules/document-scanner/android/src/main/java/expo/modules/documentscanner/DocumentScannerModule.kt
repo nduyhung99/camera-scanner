@@ -19,7 +19,9 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
+import com.google.android.gms.common.api.Status
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
@@ -42,7 +44,7 @@ class DocumentScannerModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("CameraDocumentScanner")
 
-    AsyncFunction("authorizeDrive").SuspendBody<String?, String?> { email ->
+    AsyncFunction("authorizeDrive").SuspendBody<String, String?> { email ->
       withContext(Dispatchers.Main.immediate) { authorizeDrive(email) }
     }
 
@@ -242,7 +244,7 @@ class DocumentScannerModule : Module() {
   private fun liveCameraPreferences(context: Context) =
     context.getSharedPreferences("document-camera", Context.MODE_PRIVATE)
 
-  private suspend fun authorizeDrive(email: String?): String? {
+  private suspend fun authorizeDrive(email: String?): String {
     val activity = activeActivity()
     val client = Identity.getAuthorizationClient(activity)
     val request = AuthorizationRequest.builder()
@@ -255,13 +257,22 @@ class DocumentScannerModule : Module() {
         val resolution = checkNotNull(result.pendingIntent)
         val response = launchActivity(activity, StartIntentSenderForResult(),
           IntentSenderRequest.Builder(resolution.intentSender).build())
-        if (response.resultCode == Activity.RESULT_CANCELED) return null
-        result = client.getAuthorizationResultFromIntent(response.data)
+        // Play Services can return an error status in the intent even when the activity is canceled.
+        val data = response.data ?: throw CodedException(
+          "ERR_DRIVE_AUTH_NO_RESULT", "Google did not return an authorization result.", null
+        )
+        if (data.hasExtra(StartIntentSenderForResult.EXTRA_SEND_INTENT_EXCEPTION)) {
+          throw CodedException("ERR_DRIVE_AUTH_LAUNCH", "Unable to launch Google authorization.", null)
+        }
+        result = client.getAuthorizationResultFromIntent(data)
       }
-      return checkNotNull(result.accessToken)
+      return result.accessToken?.takeIf { it.isNotBlank() } ?: throw CodedException(
+        "ERR_DRIVE_AUTH_NO_TOKEN", "Google did not grant an access token.", null
+      )
     } catch (error: ApiException) {
-      if (error.statusCode == 16 || error.statusCode == 12501) return null
-      throw CodedException("ERR_DRIVE_AUTH", "Google authorization failed (${error.statusCode}).", error)
+      throw CodedException(
+        "ERR_DRIVE_AUTH_${error.statusCode}", "Google authorization failed (${error.statusCode}).", error
+      )
     }
   }
 
@@ -269,7 +280,7 @@ class DocumentScannerModule : Module() {
     addOnCompleteListener { task ->
       if (!continuation.isActive) return@addOnCompleteListener
       when {
-        task.isCanceled -> continuation.cancel()
+        task.isCanceled -> continuation.resumeWithException(ApiException(Status(CommonStatusCodes.CANCELED)))
         task.isSuccessful -> continuation.resume(task.result)
         else -> continuation.resumeWithException(requireNotNull(task.exception))
       }

@@ -9,6 +9,15 @@ Trong **Cài đặt → Đồng bộ Google Drive**, chọn **Kết nối Google
 3. Tạo OAuth client loại **Android**, điền package `com.nduyhung99.camerascanner` và SHA-1 của chứng chỉ ký APK thực tế. Có thể lấy dấu vân tay bằng `apksigner verify --print-certs camera-scanner.apk`. Nếu dùng cả APK debug và APK ký để phát hành, tạo một Android OAuth client cho mỗi dấu vân tay trong cùng dự án Google Cloud.
 4. Cài bản APK tương ứng trên thiết bị Android có Google Play Services. Google Play Services cấp access token sau khi người dùng đồng ý. Ứng dụng chỉ giữ token trong bộ nhớ cho thao tác đang chạy.
 
+## Kết nối dừng sau khi chọn tài khoản
+
+Từ phiên bản 0.11.1, màn hình đồng bộ hiển thị mã khi Google ngừng cấp quyền hoặc Drive trả lỗi.
+
+- **DRIVE-AUTH-NO-RESULT**, **DRIVE-AUTH-16**, **DRIVE-AUTH-12501**. Thử lại và hoàn tất hộp thoại cấp quyền. Nếu chỉ chọn tài khoản rồi hộp thoại tự đóng, kiểm tra lại OAuth client Android, chứng chỉ ký APK và danh sách **Test users** theo hướng dẫn ở trên.
+- **DRIVE-AUTH-10**, **DRIVE-AUTH-12500**. Đối chiếu chính xác SHA-1 của tệp APK đang cài với OAuth client Android. Bản APK thử nghiệm và bản APK ký để phát hành có thể dùng chữ ký khác nhau.
+- **DRIVE-API-403**. Bật Google Drive API trong cùng dự án đã tạo OAuth client.
+- **DRIVE-SCOPE-403** hoặc **DRIVE-AUTH-NO-TOKEN**. Kiểm tra phạm vi `drive.appdata` trong Google Auth Platform và hoàn tất cấp quyền cho đúng tài khoản.
+
 ## Dữ liệu và xung đột
 
 - Drive lưu phiên bản tài liệu và thư mục trong vùng riêng `appDataFolder`. Ảnh, thứ tự trang, OCR, nhãn, yêu thích và cả thư mục trống được đồng bộ. Ứng dụng vẫn dùng được ngoại tuyến.
