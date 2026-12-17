@@ -1,6 +1,12 @@
 # Giai đoạn 9 · Đồng bộ Google Drive trên Android
 
-Trong **Cài đặt → Đồng bộ Google Drive**, chọn **Kết nối Google Drive**, cấp quyền rồi chọn **Đồng bộ ngay**. Trên thiết bị thứ hai, dùng cùng tài khoản và chạy đồng bộ. Ngắt kết nối trong ứng dụng sẽ tạm dừng việc sử dụng liên kết. Bản đầu liên kết mỗi thư viện với một tài khoản Google.
+Trong **Cài đặt → Đồng bộ Google Drive**, chọn **Kết nối Google Drive**, cấp quyền rồi chọn **Đồng bộ ngay**. Trên thiết bị thứ hai, dùng cùng tài khoản và chạy đồng bộ. Ngắt kết nối trong ứng dụng sẽ tạm dừng việc sử dụng liên kết. Camera Scanner dùng một tài khoản tại mỗi lần đồng bộ.
+
+## Đổi tài khoản Google
+
+- Mở **Cài đặt → Đồng bộ Google Drive**. Khi chưa kết nối, chọn **Kết nối Google Drive**. Khi đã kết nối, bấm **Đổi tài khoản Google**. Hộp thoại Google cho phép chọn lại tài khoản cũ, chọn một tài khoản khác hoặc thêm tài khoản vào thiết bị.
+- Kiểm tra email hiển thị rồi bấm **Đồng bộ ngay**. Mỗi tài khoản có vùng dữ liệu Drive và thời điểm đồng bộ gần nhất riêng. Thư viện trên điện thoại dùng chung giữa các tài khoản. Lần đầu đồng bộ với một tài khoản khác sẽ gửi các tài liệu đã lưu trên máy sang tài khoản đó.
+- Đổi tài khoản giữ nguyên tài liệu trên điện thoại. Nếu hủy chọn tài khoản hoặc cấp quyền thất bại, kết nối trước đó vẫn được giữ.
 
 ## Cấu hình OAuth cho bản APK
 
@@ -27,6 +33,8 @@ Từ phiên bản 0.11.1, màn hình đồng bộ hiển thị mã khi Google ng
 - Mỗi tệp phiên bản được kiểm tra tính toàn vẹn trước khi cập nhật thư viện. Nếu mạng ngắt, mục đã hoàn tất được giữ lại và lần thử tiếp theo tiếp tục từ trạng thái đã lưu. Đồng bộ chỉ chạy khi người dùng bấm nút.
 
 ## Nghiệm thu trên thiết bị
+
+- Kết nối tài khoản A, đồng bộ, rồi đổi sang B. Kiểm tra thời điểm đồng bộ theo từng tài khoản. Hủy khi đổi và kiểm tra tài khoản đang kết nối vẫn được giữ. Đổi lại A và xác nhận đồng bộ tiếp tục từ trạng thái cũ.
 
 - Kết nối và đồng bộ hai máy Android có cùng tài khoản. Xác nhận thư mục trống, tài liệu nhiều trang, ảnh gốc và OCR đều hiển thị đầy đủ.
 - Ngắt mạng khi đang đồng bộ, mở lại ứng dụng, kết nối mạng và đồng bộ lại. Xác nhận không tạo bản trùng do thử lại.

@@ -1,7 +1,9 @@
 package expo.modules.documentscanner
 
 import android.accounts.Account
+import android.accounts.AccountManager
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
@@ -18,6 +20,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.AccountPicker
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
@@ -43,6 +46,10 @@ import kotlin.coroutines.resumeWithException
 class DocumentScannerModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("CameraDocumentScanner")
+
+    AsyncFunction("chooseDriveAccount").SuspendBody<String?, String?> { email ->
+      withContext(Dispatchers.Main.immediate) { chooseDriveAccount(email) }
+    }
 
     AsyncFunction("authorizeDrive").SuspendBody<String, String?> { email ->
       withContext(Dispatchers.Main.immediate) { authorizeDrive(email) }
@@ -243,6 +250,22 @@ class DocumentScannerModule : Module() {
 
   private fun liveCameraPreferences(context: Context) =
     context.getSharedPreferences("document-camera", Context.MODE_PRIVATE)
+
+  private suspend fun chooseDriveAccount(email: String?): String? {
+    val options = AccountPicker.AccountChooserOptions.Builder()
+      .setAllowableAccountsTypes(listOf("com.google"))
+      .setAlwaysShowAccountPicker(true)
+    if (!email.isNullOrBlank()) options.setSelectedAccount(Account(email, "com.google"))
+
+    val result = try {
+      launchActivity(activeActivity(), StartActivityForResult(), AccountPicker.newChooseAccountIntent(options.build()))
+    } catch (error: ActivityNotFoundException) {
+      throw CodedException("ERR_DRIVE_AUTH_LAUNCH", "Unable to open the Google account picker.", error)
+    }
+    if (result.resultCode == Activity.RESULT_CANCELED) return null
+    return result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)?.takeIf { it.isNotBlank() }
+      ?: throw CodedException("ERR_DRIVE_AUTH_NO_RESULT", "Google did not return the selected account.", null)
+  }
 
   private suspend fun authorizeDrive(email: String?): String {
     val activity = activeActivity()

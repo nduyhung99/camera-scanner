@@ -3,11 +3,15 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useAppearance } from './AppearanceProvider';
-import { authorizeDrive, DriveHttpError, type DriveAccount } from './driveClient';
+import { authorizeDrive, chooseDriveAccount, DriveHttpError, type DriveAccount } from './driveClient';
 import { syncDocumentLibrary } from './documentLibrary';
 import { ActionButton, useUiStyles } from './ui';
 
-type Connection = { account: DriveAccount; connected: boolean; lastSync?: number };
+type Connection = { account: DriveAccount; connected: boolean; lastSyncByAccount: Record<string, number> };
+type SavedConnection = Omit<Connection, 'lastSyncByAccount'> & {
+  lastSync?: number;
+  lastSyncByAccount?: Connection['lastSyncByAccount'];
+};
 type Action = 'connect' | 'disconnect' | 'sync';
 const preferenceKey = 'camera-scanner-drive-connection';
 
@@ -55,7 +59,12 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
   useEffect(() => {
     let active = true;
     preferencesStore.getItemAsync(preferenceKey).then((value) => {
-      if (active && value) setConnection(JSON.parse(value) as Connection);
+      if (!active || !value) return;
+      const { account, connected, lastSync, lastSyncByAccount } = JSON.parse(value) as SavedConnection;
+      setConnection({
+        account, connected,
+        lastSyncByAccount: lastSyncByAccount ?? (lastSync ? { [account.id]: lastSync } : {}),
+      });
     }).catch(() => {
       if (active) setLoadError(true);
     }).finally(() => {
@@ -79,19 +88,28 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
           await save({ ...connection, connected: false });
           return;
         }
-        session = await authorizeDrive(connection?.account.email);
+        const email = action === 'connect'
+          ? await chooseDriveAccount(connection?.account.email)
+          : connection?.account.email;
+        if (!email) return;
+
+        session = await authorizeDrive(email);
         const account = await session.account();
-        if (connection && connection.account.id !== account.id) {
-          setNotice({ text: t('Hãy dùng tài khoản Google đã liên kết với thư viện này.'), error: true });
+        const matches = action === 'connect'
+          ? account.email.toLowerCase() === email.toLowerCase()
+          : account.id === connection?.account.id;
+        if (!matches) {
+          setNotice({ text: t('Google trả về tài khoản khác. Hãy chọn lại tài khoản cần đồng bộ.'), error: true });
           return;
         }
+        const lastSyncByAccount = connection?.lastSyncByAccount ?? {};
         if (action === 'connect') {
-          await save({ ...connection, account, connected: true });
+          await save({ account, connected: true, lastSyncByAccount });
           return;
         }
 
         const { uploaded, downloaded } = await syncDocumentLibrary(account.id, session.remote);
-        await save({ account, connected: true, lastSync: Date.now() });
+        await save({ account, connected: true, lastSyncByAccount: { ...lastSyncByAccount, [account.id]: Date.now() } });
         setNotice({ text: uploaded || downloaded
           ? t('Đã gửi {0} và nhận {1} mục.', uploaded, downloaded)
           : t('Thư viện đã được cập nhật.') });
@@ -114,6 +132,7 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
   }
 
   const unavailable = disabled || loading || loadError || !!busy;
+  const lastSync = connection?.lastSyncByAccount[connection.account.id];
   return (
     <View style={ui.card}>
       <Text accessibilityRole="header" style={ui.heading}>{t('Đồng bộ Google Drive')}</Text>
@@ -127,11 +146,14 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
       {connection?.connected ? (
         <>
           <Text style={ui.body}>{connection.account.email}</Text>
-          <Text style={ui.body}>{connection.lastSync
-            ? t('Đồng bộ thành công lần cuối {0}', new Date(connection.lastSync).toLocaleString(preferences.language))
+          <Text style={ui.body}>{lastSync
+            ? t('Đồng bộ thành công lần cuối {0}', new Date(lastSync).toLocaleString(preferences.language))
             : t('Chưa đồng bộ thư viện.')}</Text>
+          <Text style={ui.body}>{t('Nút Đồng bộ ngay sẽ đồng bộ thư viện trên máy với tài khoản đang hiển thị.')}</Text>
           <ActionButton label={t('Đồng bộ ngay')} icon="sync-outline" primary disabled={unavailable}
             busy={busy === 'sync'} onPress={() => void run('sync')} />
+          <ActionButton label={t('Đổi tài khoản Google')} icon="person-circle-outline" disabled={unavailable}
+            busy={busy === 'connect'} onPress={() => void run('connect')} />
           <ActionButton label={t('Ngắt kết nối')} icon="unlink-outline" disabled={unavailable}
             busy={busy === 'disconnect'} onPress={() => void run('disconnect')} />
         </>

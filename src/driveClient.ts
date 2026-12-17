@@ -15,6 +15,7 @@ export interface SyncRemote {
 }
 
 const native = requireOptionalNativeModule<{
+  chooseDriveAccount(email: string | null): Promise<string | null>;
   authorizeDrive(email: string | null): Promise<string | null>;
   clearDriveToken(token: string): Promise<void>;
   driveFingerprint(value: string): Promise<string>;
@@ -47,6 +48,11 @@ async function driveResponseError(response: Response) {
 
 export function driveFingerprint(value: unknown) {
   return native!.driveFingerprint(JSON.stringify(value));
+}
+
+export function chooseDriveAccount(email?: string) {
+  if (!native) throw new Error('Google account selection is unavailable');
+  return native.chooseDriveAccount(email ?? null);
 }
 
 function validId(id: unknown): id is string {
