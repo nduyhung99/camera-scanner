@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { useScrollMemory, type ScrollViewRef } from './ScrollMemory';
 import { useAppearance, useStyles } from './AppearanceProvider';
 import {
   cleanLibraryLabel, libraryLabelKey, maxTagNameLength,
@@ -16,6 +17,7 @@ export default function DocumentOrganizationScreen({ document, folders, onSave, 
   onSave: (changes: Pick<DocumentOrganization, 'folderId' | 'tags'>) => Promise<void>;
   onBack: () => void;
 }) {
+  const scroll = useScrollMemory<ScrollViewRef>('organization:' + document.id);
   const { t, colors } = useAppearance();
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
@@ -58,7 +60,7 @@ export default function DocumentOrganizationScreen({ document, folders, onSave, 
   return (
     <View style={styles.screen}>
       <ScreenHeader title={t('Phân loại tài liệu')} subtitle={document.title} onBack={close} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <ScrollView {...scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         <View style={ui.card}>
           <Text accessibilityRole="header" style={ui.heading}>{t('Thư mục')}</Text>
           <View accessibilityRole="radiogroup" style={styles.choices}>

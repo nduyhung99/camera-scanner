@@ -124,12 +124,33 @@ export async function syncLibrary(db: SQLiteDatabase, store: SyncStore, account:
       if (kind === 'folder') folders.set(item.id, links.get(item.id)!.family);
     }
 
+    if (kind === 'document') {
+      // Recover legacy removals by their last known file ID even if Drive's list index is behind.
+      const listedParents = new Set([...revisions.values()].map(({ parent }) => parent));
+      for (const link of links.values()) {
+        if (local.has(link.local_id)) continue;
+        const ids = [link.pending, link.revision].filter((id): id is string => id !== null);
+        if (ids.some((id) => revisions.has(id) || listedParents.has(id))) continue;
+        for (const id of ids) {
+          const known = await remote.find(id);
+          if (known?.family === link.family && known.kind === 'document') {
+            revisions.set(known.id, known);
+            break;
+          }
+        }
+      }
+    }
+
     const live = new Set(local.keys());
     const remoteRevisions = [...revisions.values()].filter((revision) => revision.kind === kind);
     const parents = new Set(remoteRevisions.map(({ parent }) => parent));
     const families = new Map<string, { live?: SyncLink }>();
     for (const link of links.values()) {
       if (link.revision) byRevision.set(link.revision, link);
+      const pending = link.pending ? revisions.get(link.pending) : undefined;
+      if (!live.has(link.local_id) && pending?.family === link.family && pending.parent === link.revision) {
+        byRevision.set(pending.id, { ...link, revision: pending.id });
+      }
       const family = families.get(link.family) ?? {};
       if (live.has(link.local_id)) family.live = link;
       families.set(link.family, family);

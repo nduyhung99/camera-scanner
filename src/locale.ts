@@ -1,5 +1,7 @@
 const english = {
   "Thùng rác": "Trash",
+  "Thùng rác · {0}": "Trash · {0}",
+  "Không thể làm mới thư viện. Hãy kéo xuống để thử lại.": "Could not refresh the library. Pull down to retry.",
   "Khôi phục tài liệu": "Recover documents",
   "Đã gỡ khỏi thiết bị": "Removed from this device",
   "Chưa có tài liệu để khôi phục.": "There are no documents to recover.",

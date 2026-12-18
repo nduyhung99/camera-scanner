@@ -7,6 +7,7 @@ import { BackHandler, Image, Keyboard, Linking, Platform, Pressable, ScrollView,
 import { createDocumentPdf, pdfFileName, prepareDocumentJpeg, saveDocumentPdf } from './documentOutput';
 import { describeRecognitionError, recognizeDocumentLayout, type OcrEngine } from './documentText';
 import { galleryFileName, saveGalleryJpeg } from './galleryExport';
+import { useScrollMemory, type ScrollViewRef } from './ScrollMemory';
 import { useAppearance, useStyles } from './AppearanceProvider';
 import { radius, space, type, type Colors } from './theme';
 import { ActionButton, ScreenHeader, useUiStyles } from './ui';
@@ -20,12 +21,15 @@ const formats = [
   { value: 'pdf', label: 'PDF', icon: 'document-text-outline', hint: 'Gộp các trang đã chọn' },
 ] as const;
 
-export default function ExportScreen({ images, ocrEngines, onBack, documentName }: {
+export default function ExportScreen({ images, ocrEngines, onBack, documentName, scrollKey }: {
+  scrollKey: string;
   images: string[];
   ocrEngines?: (OcrEngine | undefined)[];
   onBack: () => void;
   documentName?: string;
 }) {
+  const scroll = useScrollMemory<ScrollViewRef>('export:' + scrollKey);
+  const pageScroll = useScrollMemory<ScrollViewRef>('export-pages:' + scrollKey, true);
   const { t, colors } = useAppearance();
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
@@ -222,7 +226,7 @@ export default function ExportScreen({ images, ocrEngines, onBack, documentName 
   return (
     <View style={styles.screen}>
       <ScreenHeader title={t('Xuất tài liệu')} subtitle={t('{0} trang', images.length)} onBack={goBack} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <ScrollView {...scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         {canExportPdf ? (
           <View style={styles.formats}>
             {formats.map(({ value, label, icon, hint }) => (
@@ -301,7 +305,7 @@ export default function ExportScreen({ images, ocrEngines, onBack, documentName 
               <ActionButton label={selection.size === images.length ? t('Bỏ chọn tất cả') : t('Chọn tất cả')} disabled={!!working}
                 onPress={() => { setSelection(new Set(selection.size === images.length ? [] : allPages)); setNotice(undefined); }} />
             ) : null}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pages}>
+            <ScrollView {...pageScroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pages}>
               {images.map((uri, index) => (
                 <Pressable
                   key={index}

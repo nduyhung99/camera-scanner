@@ -31,7 +31,7 @@ Từ phiên bản 0.11.1, màn hình đồng bộ hiển thị mã khi Google ng
 - Hai bản sửa cùng nguồn được giữ thành hai tài liệu. Khi hai máy đổi tên cùng một thư mục, một tên được chọn nhất quán từ các phiên bản trên Drive. Hai thư mục được tạo độc lập có tên trùng nhau sẽ có hậu tố phân biệt trên máy nhận.
 - **Gỡ khỏi thiết bị này** ẩn tài liệu trên thiết bị đang dùng và giữ ảnh trên máy để khôi phục ngay. Trạng thái này chỉ có hiệu lực trên thiết bị. Sau lần đồng bộ đầu tiên với phiên bản 0.13.0, tài liệu từng xóa cục bộ trên bản cũ vẫn còn trên Drive sẽ xuất hiện trong **Đã gỡ khỏi thiết bị**.
 - **Xóa trên mọi thiết bị** chuyển tài liệu đã đồng bộ vào Thùng rác của tài khoản đang hiển thị. Khi từng thiết bị chạy đồng bộ, nó sẽ nhận trạng thái Thùng rác. Với tài liệu chưa từng đồng bộ, thao tác chuyển tài liệu vào Thùng rác trên máy.
-- Trong **Tài liệu → Thùng rác**, chọn **Khôi phục** bên cạnh tài liệu. Nếu tài liệu nằm trong Thùng rác của tài khoản Drive, đồng bộ sẽ gửi trạng thái khôi phục sang các máy khác. Tính năng này yêu cầu phiên bản 0.13.0 trở lên trên các máy. Ảnh và các phiên bản của tài liệu trong Thùng rác tiếp tục được giữ.
+- Trong **Tài liệu → Thùng rác**, chọn **Khôi phục** bên cạnh tài liệu. Nếu tài liệu nằm trong Thùng rác của tài khoản Drive, đồng bộ sẽ gửi trạng thái khôi phục sang các máy khác. Tính năng này yêu cầu phiên bản 0.13.0 trở lên trên các máy. Ảnh và các phiên bản của tài liệu trong Thùng rác tiếp tục được giữ. Số cạnh nút **Thùng rác** bao gồm cả tài liệu đã gỡ khỏi thiết bị.
 - Mỗi tệp phiên bản được kiểm tra tính toàn vẹn trước khi cập nhật thư viện. Nếu mạng ngắt, mục đã hoàn tất được giữ lại và lần thử tiếp theo tiếp tục từ trạng thái đã lưu. Đồng bộ chỉ chạy khi người dùng bấm nút.
 
 ## Nghiệm thu trên thiết bị
@@ -43,6 +43,10 @@ Từ phiên bản 0.11.1, màn hình đồng bộ hiển thị mã khi Google ng
 - Sửa cùng một tài liệu trên hai máy đang ngoại tuyến. Đồng bộ cả hai và kiểm tra hai bản đều xuất hiện.
 - Gỡ một tài liệu khỏi một máy. Kiểm tra máy còn lại vẫn thấy tài liệu. Khôi phục tài liệu từ mục **Đã gỡ khỏi thiết bị**.
 - Xóa một tài liệu đã đồng bộ trên mọi thiết bị. Chạy đồng bộ ở cả hai máy rồi kiểm tra tài liệu nằm trong Thùng rác. Khôi phục và đồng bộ ở cả hai máy để xác nhận tài liệu hiển thị lại.
+
+## Làm mới thư viện
+
+Sau khi đồng bộ, ứng dụng tự đọc lại tài liệu, thư mục và Thùng rác. Bạn cũng có thể kéo xuống từ đầu danh sách **Tài liệu** để đọc lại dữ liệu trên máy. Thao tác này cập nhật màn hình. Để trao đổi dữ liệu với Drive, dùng **Đồng bộ ngay** trong **Cài đặt**.
 
 ## Thao tác hàng loạt trong thư viện
 

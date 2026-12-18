@@ -37,6 +37,7 @@ import { recognizeDocumentText, supportsDocumentText, supportsMlKitText, type Oc
 import { readDriveConnection, type DriveConnection } from './drivePreferences';
 import RemovedDocumentsScreen from './RemovedDocumentsScreen';
 import { InvalidLibraryBackup } from './libraryBackupFormat';
+import { ScrollMemoryProvider, useScrollMemory } from './ScrollMemory';
 import SavedDocumentScreen from './SavedDocumentScreen';
 import { scanDocument } from './scanner';
 import { AppearanceProvider, useAppearance, useStyles } from './AppearanceProvider';
@@ -58,7 +59,7 @@ type PageEdit = 'crop' | 'filter' | -90 | 90;
 const hasCameraChoice = Platform.OS === 'android';
 
 export default function App() {
-  return <AppearanceProvider><AppContent /></AppearanceProvider>;
+  return <AppearanceProvider><ScrollMemoryProvider><AppContent /></ScrollMemoryProvider></AppearanceProvider>;
 }
 
 function AppContent() {
@@ -80,6 +81,9 @@ function AppContent() {
   const [organizing, setOrganizing] = useState(false);
   const [libraryStatus, setLibraryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [libraryAttempt, setLibraryAttempt] = useState(0);
+  const [libraryRefreshing, setLibraryRefreshing] = useState(false);
+  const [libraryRefreshError, setLibraryRefreshError] = useState(false);
+  const hasLibrarySnapshot = useRef(false);
   const [activeId, setActiveId] = useState<string>();
   const activeDocument = documents.find(({ id }) => id === activeId);
   const [nameRequest, setNameRequest] = useState<'new' | 'rename'>();
@@ -91,6 +95,7 @@ function AppContent() {
   const [failedAppends, setFailedAppends] = useState<Record<string, PageInput[]>>({});
   const pendingPages = activeId ? failedAppends[activeId] : undefined;
   const [session, setSession] = useState<ScanSession | null>(null);
+  const scanScroll = useScrollMemory<FlatList<PageInput>>('scan:' + (session?.id ?? 0));
   const [pendingCrop, setPendingCrop] = useState<{ photo: DocumentPhoto; target: PageTarget } | null>(null);
   const [pendingEnhancement, setPendingEnhancement] = useState<{ uri: string; target: PageTarget } | null>(null);
   const [editChoice, setEditChoice] = useState<EditTarget>();
@@ -105,7 +110,10 @@ function AppContent() {
 
   useEffect(() => {
     let active = true;
-    const connection = readDriveConnection().catch(() => undefined);
+    const connection = readDriveConnection().catch((error: unknown) => {
+      if (hasLibrarySnapshot.current) throw error;
+      return undefined;
+    });
     Promise.all([
       connection.then((saved) => listLibrary(saved?.account.id)), listDocumentFolders(), connection,
     ]).then(([library, savedFolders, savedConnection]) => {
@@ -114,9 +122,17 @@ function AppContent() {
         setRemovedDocuments(library.removed);
         setFolders(savedFolders);
         setDriveConnection(savedConnection);
+        hasLibrarySnapshot.current = true;
         setLibraryStatus('ready');
+        setLibraryRefreshError(false);
       }
-    }, () => { if (active) setLibraryStatus('error'); });
+    }, () => {
+      if (!active) return;
+      if (hasLibrarySnapshot.current) setLibraryRefreshError(true);
+      else setLibraryStatus('error');
+    }).finally(() => {
+      if (active) setLibraryRefreshing(false);
+    });
     return () => { active = false; };
   }, [libraryAttempt]);
 
@@ -297,7 +313,9 @@ function AppContent() {
   }
 
   function refreshLibrary() {
-    setLibraryStatus('loading');
+    if (!hasLibrarySnapshot.current) setLibraryStatus('loading');
+    setLibraryRefreshError(false);
+    setLibraryRefreshing(true);
     setLibraryAttempt((attempt) => attempt + 1);
   }
 
@@ -536,6 +554,7 @@ function AppContent() {
         ) : showExport && (activeDocument || session) ? (
           <ExportScreen
             images={activeDocument?.pages.map(({ uri }) => uri) ?? session?.images.map(pageUri) ?? []}
+            scrollKey={activeDocument?.id ?? String(session?.id ?? 0)}
             ocrEngines={activeDocument?.pages.map(({ ocrEngine }) => ocrEngine)}
             documentName={activeDocument?.title} onBack={() => setShowExport(false)}
           />
@@ -582,6 +601,8 @@ function AppContent() {
         ) : tab === 'library' ? (
           <DocumentLibraryScreen documents={documents} folders={folders} filters={libraryFilters} folderExpansion={folderExpansion}
             selected={selectedIds} busy={mutating || scanning} message={message}
+            removedCount={removedDocuments.length} refreshing={libraryRefreshing}
+            refreshError={libraryRefreshError} onRefresh={refreshLibrary}
             onRemoved={() => { setShowRemoved(true); setMessage(undefined); }}
             onToggleSelection={toggleSelection} onClearSelection={() => { setSelectedIds([]); setMessage(undefined); }}
             onDelete={() => setDeleteRequest(selectedIds)}
@@ -595,10 +616,7 @@ function AppContent() {
             }))}
             onFilter={(changes) => setLibraryFilters((previous) => ({ ...previous, ...changes }))}
             onFolders={() => setShowFolders(true)} loading={libraryStatus === 'loading'}
-            error={libraryStatus === 'error'} onRetry={() => {
-              setLibraryStatus('loading');
-              setLibraryAttempt((attempt) => attempt + 1);
-            }}
+            error={libraryStatus === 'error'} onRetry={refreshLibrary}
             onOpen={(id, pageIndex) => {
               setMessage(undefined);
               setActiveId(id);
@@ -610,7 +628,7 @@ function AppContent() {
             <ScreenHeader title="Camera Scanner" icon="scan-outline" />
 
             {session ? (
-              <FlatList
+              <FlatList {...scanScroll}
                 key={session.id}
                 style={styles.pages}
                 contentContainerStyle={styles.pageList}

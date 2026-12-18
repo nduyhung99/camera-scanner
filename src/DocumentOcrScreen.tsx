@@ -8,6 +8,7 @@ import {
   describeRecognitionError, ocrEngineLabels, recognizeDocumentText, supportsMlKitText,
   type OcrMode, type RecognitionResult,
 } from './documentText';
+import { useScrollMemory, type ScrollViewRef } from './ScrollMemory';
 import { useAppearance, useStyles } from './AppearanceProvider';
 import { radius, space, type, type Colors } from './theme';
 import { ActionButton, ChoiceDialog, ScreenHeader, useUiStyles } from './ui';
@@ -20,6 +21,8 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
   onBack: () => void;
   onRecognized: (page: Page, result: RecognitionResult) => Promise<void>;
 }) {
+  const scroll = useScrollMemory<ScrollViewRef>('ocr:' + document.id);
+  const pageScroll = useScrollMemory<ScrollViewRef>('ocr-pages:' + document.id, true);
   const { t, colors } = useAppearance();
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
@@ -110,7 +113,7 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
     <View style={styles.screen}>
       <ScreenHeader title={t('Nhận dạng chữ')} subtitle={document.title} onBack={() => { if (!scanning.current) onBack(); }} />
       <View style={styles.pagePicker}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pageList}>
+        <ScrollView {...pageScroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pageList}>
           {document.pages.map((page, index) => (
             <Pressable key={page.name} accessibilityRole="radio" accessibilityLabel={t('Trang {0}', index + 1)}
               accessibilityState={{ checked: pageIndex === index, disabled: !!progress }} disabled={!!progress}
@@ -125,7 +128,7 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
           ))}
         </ScrollView>
       </View>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView {...scroll} contentContainerStyle={styles.content}>
         <View style={ui.card}>
           <Text accessibilityRole="header" style={ui.heading}>{t('Văn bản trang {0}', pageIndex + 1)}</Text>
           {currentEngine ? <Text style={ui.body}>{t('Nhận dạng bằng {0}', ocrEngineLabels[currentEngine])}</Text> : null}

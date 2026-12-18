@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Alert, BackHandler, FlatList, Keyboard, KeyboardAvoidingView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { useScrollMemory } from './ScrollMemory';
 import { useAppearance, useStyles } from './AppearanceProvider';
 import { libraryLabelKey, maxFolderNameLength, type DocumentFolder } from './documentLibrary';
 import type { Message } from './locale';
@@ -13,6 +14,7 @@ export default function DocumentFoldersScreen({ folders, onSave, onRemove, onBac
   onRemove: (id: string) => Promise<void>;
   onBack: () => void;
 }) {
+  const scroll = useScrollMemory<FlatList<DocumentFolder>>('folders');
   const { t, colors } = useAppearance();
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
@@ -83,7 +85,7 @@ export default function DocumentFoldersScreen({ folders, onSave, onRemove, onBac
             busy={busy} disabled={!name.trim()} style={styles.action} onPress={() => void save()} />
         </View>
       </View>
-      <FlatList data={folders} keyExtractor={(folder) => folder.id} style={styles.screen}
+      <FlatList {...scroll} data={folders} keyExtractor={(folder) => folder.id} style={styles.screen}
         contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled"
         ListEmptyComponent={<Text style={ui.body}>{t('Chưa có thư mục.')}</Text>}
         renderItem={({ item }) => (

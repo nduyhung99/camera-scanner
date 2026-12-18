@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { useScrollMemory } from './ScrollMemory';
 import { libraryLabelKey, type DocumentFolder, type StoredDocument } from './documentLibrary';
 import { useAppearance, useStyles } from './AppearanceProvider';
 import { defaultLibraryFilters, unfiledFolder, type LibraryFilters } from './libraryFilters';
@@ -20,7 +21,7 @@ type LibraryRow = DocumentRow | FolderRow;
 
 export default function DocumentLibraryScreen({
   documents, folders, filters, folderExpansion, loading, error, onFilter, onFolderExpansion, onFolders, onRetry, onOpen, onScan,
-  selected, busy, message, onRemoved, onToggleSelection, onClearSelection, onDelete, onOcr, onFavorite,
+  selected, busy, message, removedCount, refreshing, refreshError, onRefresh, onRemoved, onToggleSelection, onClearSelection, onDelete, onOcr, onFavorite,
 }: {
   documents: StoredDocument[];
   folders: DocumentFolder[];
@@ -37,6 +38,10 @@ export default function DocumentLibraryScreen({
   selected: string[];
   busy: boolean;
   message?: string;
+  removedCount: number;
+  refreshing: boolean;
+  refreshError: boolean;
+  onRefresh: () => void;
   onRemoved: () => void;
   onToggleSelection: (id: string) => void;
   onClearSelection: () => void;
@@ -44,6 +49,7 @@ export default function DocumentLibraryScreen({
   onOcr?: () => void;
   onFavorite: (document: StoredDocument) => void;
 }) {
+  const scroll = useScrollMemory<FlatList<LibraryRow>>('library');
   const { t, colors, preferences } = useAppearance();
   const formatDate = new Intl.DateTimeFormat(preferences.language === 'en' ? 'en' : 'vi-VN', dateOptions);
   const styles = useStyles(createStyles);
@@ -107,6 +113,9 @@ export default function DocumentLibraryScreen({
     <View style={styles.screen}>
       <ScreenHeader title={t('Tài liệu')} subtitle={loading || error ? undefined : t('{0} tài liệu', documents.length)} icon="folder-open-outline" />
       {message ? <Text accessibilityLiveRegion="polite" style={[ui.body, styles.notice]}>{message}</Text> : null}
+      {refreshError ? <Text accessibilityRole="alert" style={[ui.body, styles.notice]}>
+        {t('Không thể làm mới thư viện. Hãy kéo xuống để thử lại.')}
+      </Text> : null}
       {selecting ? (
         <View style={styles.filters}>
           <Text accessibilityRole="header" accessibilityLiveRegion="polite"
@@ -127,7 +136,7 @@ export default function DocumentLibraryScreen({
       ) : null}
       {!selecting && !loading && !error ? (
         <View style={styles.filters}>
-          <ActionButton label={t('Thùng rác')} icon="trash-outline" onPress={onRemoved} style={styles.filter} />
+          <ActionButton label={removedCount ? t('Thùng rác · {0}', removedCount) : t('Thùng rác')} icon="trash-outline" onPress={onRemoved} style={styles.filter} />
           <ActionButton label={t('Quản lý thư mục')} icon="folder-outline" onPress={onFolders} style={styles.filter} />
           {documents.length ? (
             <>
@@ -167,8 +176,11 @@ export default function DocumentLibraryScreen({
           <ActionButton label={t('Thử lại')} icon="refresh-outline" onPress={onRetry} />
         </View>
       ) : (
-        <FlatList
+        <FlatList {...scroll}
           data={rows} keyExtractor={(row) => row.kind === 'folder' ? 'folder:' + row.folder.id : row.document.id}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh}
+            enabled={!busy} tintColor={colors.accent} colors={[colors.accent]} />}
+          alwaysBounceVertical
           keyboardShouldPersistTaps="handled" style={styles.screen} contentContainerStyle={rows.length ? styles.list : styles.center}
           ListFooterComponent={!filterActive && !documents.length && rows.length ? (
             <ActionButton label={t('Quét tài liệu')} icon="scan-outline" primary onPress={onScan} />
