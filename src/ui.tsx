@@ -37,8 +37,9 @@ export function ActionButton({
   );
 }
 
-export function ChoiceDialog({ title, choices, onCancel }: {
+export function ChoiceDialog({ title, description, choices, onCancel }: {
   title: string;
+  description?: string;
   choices: { key?: string; label: string; icon: Icon; onPress: () => void }[];
   onCancel: () => void;
 }) {
@@ -51,6 +52,7 @@ export function ChoiceDialog({ title, choices, onCancel }: {
         <View accessibilityViewIsModal style={[ui.card, styles.dialog]}>
           <ScrollView contentContainerStyle={styles.dialogContent} bounces={false}>
             <Text accessibilityRole="header" style={ui.heading}>{title}</Text>
+            {description ? <Text style={ui.body}>{description}</Text> : null}
             {choices.map(({ key, label, icon, onPress }) => (
               <ActionButton key={key ?? label} label={label} icon={icon} onPress={onPress} />
             ))}

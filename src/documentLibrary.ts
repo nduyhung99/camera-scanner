@@ -2,6 +2,7 @@ import { Directory, File, FileMode, Paths, type FileHandle } from 'expo-file-sys
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
 import { driveFingerprint, type SyncRemote } from './driveClient';
+import { visibilitySchema } from './driveVisibility';
 import { syncLibrary, syncSchema, type SyncStore } from './librarySync';
 import type { OcrEngine } from './documentText';
 import {
@@ -20,6 +21,12 @@ export type StoredDocument = DocumentOrganization & {
   title: string;
   updatedAt: number;
   pages: { name: string; uri: string; baseUri?: string; text?: string; ocrEngine?: OcrEngine }[];
+};
+
+export type RemovedDocument = {
+  document: StoredDocument;
+  state: 'hidden' | 'trash';
+  cloud: boolean;
 };
 
 type RecordRow = {
@@ -71,7 +78,7 @@ async function initialize() {
         favorite INTEGER NOT NULL DEFAULT 0
       );
     `);
-    await db.execAsync(syncSchema);
+    await db.execAsync(syncSchema + visibilitySchema);
     const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(documents)');
     if (!columns.some(({ name }) => name === 'ocr')) {
       await db.execAsync("ALTER TABLE documents ADD COLUMN ocr TEXT NOT NULL DEFAULT '{}'");
@@ -217,10 +224,29 @@ async function update(db: SQLiteDatabase, row: RecordRow, { folderId, tags, favo
   return document;
 }
 
-async function readDocuments(db: SQLiteDatabase) {
-  return (
-    await db.getAllAsync<RecordRow>('SELECT * FROM documents ORDER BY updated_at DESC, id')
-  ).map(storedDocument);
+type VisibilityRow = RecordRow & { device_state: RemovedDocument['state'] | null; cloud_trash: number; linked: number };
+
+function readVisibility(db: SQLiteDatabase, account?: string) {
+  return db.getAllAsync<VisibilityRow>(`
+    SELECT d.*, v.state AS device_state, COALESCE(c.trashed, 0) AS cloud_trash, l.local_id IS NOT NULL AS linked
+    FROM documents d
+    LEFT JOIN document_device_visibility v ON v.local_id = d.id
+    LEFT JOIN drive_sync_links l ON l.local_id = d.id AND l.kind = 'document' AND l.account = ?
+    LEFT JOIN drive_document_visibility c ON c.account = l.account AND c.family = l.family
+    ORDER BY d.updated_at DESC, d.id
+  `, account ?? null);
+}
+
+async function readLibrary(db: SQLiteDatabase, account?: string) {
+  const documents: StoredDocument[] = [];
+  const removed: RemovedDocument[] = [];
+  for (const row of await readVisibility(db, account)) {
+    const document = storedDocument(row);
+    const state = row.cloud_trash ? 'trash' : row.device_state;
+    if (state) removed.push({ document, state, cloud: Boolean(row.cloud_trash) });
+    else documents.push(document);
+  }
+  return { documents, removed };
 }
 
 function readFolders(db: SQLiteDatabase) {
@@ -228,7 +254,11 @@ function readFolders(db: SQLiteDatabase) {
 }
 
 export function listDocuments() {
-  return withLibrary(readDocuments);
+  return withLibrary(async (db) => (await readLibrary(db)).documents);
+}
+
+export function listLibrary(account?: string) {
+  return withLibrary((db) => readLibrary(db, account));
 }
 
 export function listDocumentFolders() {
@@ -385,22 +415,51 @@ export function saveDocumentPageText(id: string, name: string, text: string, ocr
   });
 }
 
-export function deleteDocument(id: string) {
-  return withLibrary(async (db) => {
-    const document = await requireDocument(db, id);
-    await db.runAsync('DELETE FROM documents WHERE id = ?', id);
-    discard(folder(document.id));
-  });
+export function setDocumentsVisibility(
+  documentIds: string[], action: 'hide' | 'trash' | 'restore', account?: string,
+) {
+  return withLibrary((db) => db.withTransactionAsync(async () => {
+    for (const id of new Set(documentIds)) {
+      await requireDocument(db, id);
+      if (action === 'hide') {
+        await db.runAsync(`
+          INSERT INTO document_device_visibility (local_id, state) VALUES (?, 'hidden')
+          ON CONFLICT(local_id) DO UPDATE SET state = excluded.state
+        `, id);
+        continue;
+      }
+
+      const linked = account ? await db.getFirstAsync<{ family: string; trashed: number | null }>(`
+        SELECT l.family, v.trashed FROM drive_sync_links l
+        LEFT JOIN drive_document_visibility v ON v.account = l.account AND v.family = l.family
+        WHERE l.account = ? AND l.kind = 'document' AND l.local_id = ?
+      `, account, id) : null;
+      if (linked && (action === 'trash' || linked.trashed)) {
+        await db.runAsync(`
+          INSERT INTO drive_document_visibility (account, family, trashed, dirty) VALUES (?, ?, ?, 1)
+          ON CONFLICT(account, family) DO UPDATE SET trashed = excluded.trashed, dirty = 1, event_id = NULL
+        `, account!, linked.family, Number(action === 'trash'));
+      }
+      if (action === 'trash' && !linked) {
+        await db.runAsync(`
+          INSERT INTO document_device_visibility (local_id, state) VALUES (?, 'trash')
+          ON CONFLICT(local_id) DO UPDATE SET state = excluded.state
+        `, id);
+      } else {
+        await db.runAsync('DELETE FROM document_device_visibility WHERE local_id = ?', id);
+      }
+    }
+  }));
 }
 
-export function createLibraryBackup() {
+export function createLibraryBackup(account?: string) {
   return withLibrary(async (db) => {
     const directory = new Directory(Paths.cache, `scan-backup-${await nextId(db)}`);
     const date = new Date().toISOString().replace(/[:.]/g, '-');
     const file = new File(directory, `Camera-Scanner-${date}.camscan`);
     directory.create();
     try {
-      await writeLibraryBackup(file, await readFolders(db), await readDocuments(db));
+      await writeLibraryBackup(file, await readFolders(db), (await readLibrary(db, account)).documents);
       return file;
     } catch (error) {
       discard(directory);
@@ -535,17 +594,20 @@ export function syncDocumentLibrary(accountId: string, remote: SyncRemote) {
             write: (file: File) => writeLibraryBackup(file, [{ id, name }], []),
           })));
         }
-        return Promise.all((await readDocuments(db)).map(async (document) => {
+        const rows = await readVisibility(db, accountId);
+        return Promise.all(rows.map(async (row) => {
+          const document = storedDocument(row);
           const localFolder = savedFolders.find(({ id }) => id === document.folderId);
           const remoteFolder = localFolder ? { id: folders.get(localFolder.id)!, name: localFolder.name } : undefined;
           return {
             id: document.id, fingerprint: await documentFingerprint(document, remoteFolder?.id ?? null),
+            upload: row.device_state !== 'trash' && Boolean(row.linked || !row.device_state),
             write: (file: File) => writeLibraryBackup(file, remoteFolder ? [remoteFolder] : [],
               [{ ...document, folderId: remoteFolder?.id ?? null }]),
           };
         }));
       },
-      async apply(revision, file, replacing, folders, commit) {
+      async apply(revision, file, replacing, folders, hidden, commit) {
         const id = replacing ?? await nextId(db);
         return withArchive(file, async (source, manifest) => {
           if (revision.kind === 'folder') {
@@ -568,15 +630,22 @@ export function syncDocumentLibrary(accountId: string, remote: SyncRemote) {
           const archived = manifest.documents[0];
           if (!archived || manifest.documents.length !== 1) throw new InvalidLibraryBackup('Invalid Drive document archive');
           const localFolder = [...folders].find(([, family]) => family === archived.folderId)?.[0] ?? null;
-          const previous = replacing ? await requireDocument(db, replacing) : undefined;
+          const previousRow = replacing ? await db.getFirstAsync<RecordRow>('SELECT * FROM documents WHERE id = ?', replacing) : null;
+          const previous = previousRow ? storedDocument(previousRow) : undefined;
           const batch = replacing ? await nextId(db) : id;
           const directory = folder(id);
           const created: File[] = [];
-          if (!previous) directory.create();
+          if (!previous) {
+            discard(directory);
+            directory.create();
+          }
           try {
             await db.withTransactionAsync(async () => {
               const document = await writeArchivedDocument(db, source, archived, id, batch, localFolder, created);
               await commit(id, await documentFingerprint(document, localFolder ? archived.folderId : null));
+              if (hidden) {
+                await db.runAsync("INSERT OR IGNORE INTO document_device_visibility (local_id, state) VALUES (?, 'hidden')", id);
+              }
             });
           } catch (error) {
             if (previous) created.forEach(discard);

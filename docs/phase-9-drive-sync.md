@@ -29,7 +29,9 @@ Từ phiên bản 0.11.1, màn hình đồng bộ hiển thị mã khi Google ng
 - Drive lưu phiên bản tài liệu và thư mục trong vùng riêng `appDataFolder`. Ảnh, thứ tự trang, OCR, nhãn, yêu thích và cả thư mục trống được đồng bộ. Ứng dụng vẫn dùng được ngoại tuyến.
 - Một tài liệu thay đổi được gửi dưới dạng một phiên bản đầy đủ của tài liệu đó. Tài liệu giữ nguyên được bỏ qua. Lịch sử phiên bản hiện vẫn chiếm dung lượng Drive.
 - Hai bản sửa cùng nguồn được giữ thành hai tài liệu. Khi hai máy đổi tên cùng một thư mục, một tên được chọn nhất quán từ các phiên bản trên Drive. Hai thư mục được tạo độc lập có tên trùng nhau sẽ có hậu tố phân biệt trên máy nhận.
-- Xóa tài liệu áp dụng trên máy đang dùng. Máy đó ghi nhớ phiên bản đã xóa để tránh khôi phục lại trong lần đồng bộ sau. Ảnh và tài liệu đã có trên Drive vẫn còn.
+- **Gỡ khỏi thiết bị này** ẩn tài liệu trên thiết bị đang dùng và giữ ảnh trên máy để khôi phục ngay. Trạng thái này chỉ có hiệu lực trên thiết bị. Sau lần đồng bộ đầu tiên với phiên bản 0.13.0, tài liệu từng xóa cục bộ trên bản cũ vẫn còn trên Drive sẽ xuất hiện trong **Đã gỡ khỏi thiết bị**.
+- **Xóa trên mọi thiết bị** chuyển tài liệu đã đồng bộ vào Thùng rác của tài khoản đang hiển thị. Khi từng thiết bị chạy đồng bộ, nó sẽ nhận trạng thái Thùng rác. Với tài liệu chưa từng đồng bộ, thao tác chuyển tài liệu vào Thùng rác trên máy.
+- Trong **Tài liệu → Thùng rác**, chọn **Khôi phục** bên cạnh tài liệu. Nếu tài liệu nằm trong Thùng rác của tài khoản Drive, đồng bộ sẽ gửi trạng thái khôi phục sang các máy khác. Tính năng này yêu cầu phiên bản 0.13.0 trở lên trên các máy. Ảnh và các phiên bản của tài liệu trong Thùng rác tiếp tục được giữ.
 - Mỗi tệp phiên bản được kiểm tra tính toàn vẹn trước khi cập nhật thư viện. Nếu mạng ngắt, mục đã hoàn tất được giữ lại và lần thử tiếp theo tiếp tục từ trạng thái đã lưu. Đồng bộ chỉ chạy khi người dùng bấm nút.
 
 ## Nghiệm thu trên thiết bị
@@ -39,4 +41,9 @@ Từ phiên bản 0.11.1, màn hình đồng bộ hiển thị mã khi Google ng
 - Kết nối và đồng bộ hai máy Android có cùng tài khoản. Xác nhận thư mục trống, tài liệu nhiều trang, ảnh gốc và OCR đều hiển thị đầy đủ.
 - Ngắt mạng khi đang đồng bộ, mở lại ứng dụng, kết nối mạng và đồng bộ lại. Xác nhận không tạo bản trùng do thử lại.
 - Sửa cùng một tài liệu trên hai máy đang ngoại tuyến. Đồng bộ cả hai và kiểm tra hai bản đều xuất hiện.
-- Xóa một tài liệu trên một máy. Đồng bộ hai lần và kiểm tra tài liệu vẫn dùng được trên máy còn lại.
+- Gỡ một tài liệu khỏi một máy. Kiểm tra máy còn lại vẫn thấy tài liệu. Khôi phục tài liệu từ mục **Đã gỡ khỏi thiết bị**.
+- Xóa một tài liệu đã đồng bộ trên mọi thiết bị. Chạy đồng bộ ở cả hai máy rồi kiểm tra tài liệu nằm trong Thùng rác. Khôi phục và đồng bộ ở cả hai máy để xác nhận tài liệu hiển thị lại.
+
+## Thao tác hàng loạt trong thư viện
+
+Nhấn giữ một tài liệu để vào chế độ chọn nhiều, sau đó chạm các tài liệu khác. Bạn có thể xóa các tài liệu đã chọn hoặc nhận dạng chữ cho các trang chưa có OCR. Kết quả từng trang được lưu ngay khi hoàn tất. Nếu có trang lỗi, chạy lại để thử các trang còn thiếu. Dùng biểu tượng ngôi sao ngay trên hàng tài liệu để bật hoặc tắt yêu thích.

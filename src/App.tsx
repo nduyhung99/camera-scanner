@@ -25,15 +25,17 @@ import DocumentNameScreen from './DocumentNameScreen';
 import DocumentOcrScreen from './DocumentOcrScreen';
 import DocumentOrganizationScreen from './DocumentOrganizationScreen';
 import {
-  appendDocumentPages, createLibraryBackup, deleteDocument, listDocumentFolders, listDocuments, moveDocumentPage,
+  appendDocumentPages, createLibraryBackup, listDocumentFolders, listLibrary, moveDocumentPage,
   removeDocumentFolder, removeDocumentPage, renameDocument, replaceDocumentPage, restoreLibraryBackup, saveDocumentFolder, saveDocumentOrganization,
-  saveDocumentPageText, saveNewDocument, type DocumentFolder, type DocumentOrganization,
+  saveDocumentPageText, saveNewDocument, setDocumentsVisibility, type DocumentFolder, type DocumentOrganization, type RemovedDocument,
   type PageInput, type StoredDocument,
 } from './documentLibrary';
 import EnhanceScreen from './EnhanceScreen';
 import ExportScreen from './ExportScreen';
 import { normalizeDocumentPhoto, prepareDocumentPhoto, type DocumentPhoto } from './documentCrop';
-import { recognizeDocumentText, supportsDocumentText } from './documentText';
+import { recognizeDocumentText, supportsDocumentText, supportsMlKitText, type OcrMode } from './documentText';
+import { readDriveConnection, type DriveConnection } from './drivePreferences';
+import RemovedDocumentsScreen from './RemovedDocumentsScreen';
 import { InvalidLibraryBackup } from './libraryBackupFormat';
 import SavedDocumentScreen from './SavedDocumentScreen';
 import { scanDocument } from './scanner';
@@ -65,6 +67,12 @@ function AppContent() {
   const ui = useUiStyles();
   const [tab, setTab] = useState<AppTab>('scan');
   const [documents, setDocuments] = useState<StoredDocument[]>([]);
+  const [removedDocuments, setRemovedDocuments] = useState<RemovedDocument[]>([]);
+  const [driveConnection, setDriveConnection] = useState<DriveConnection>();
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [showRemoved, setShowRemoved] = useState(false);
+  const [deleteRequest, setDeleteRequest] = useState<string[]>();
+  const [batchOcrChoice, setBatchOcrChoice] = useState(false);
   const [folders, setFolders] = useState<DocumentFolder[]>([]);
   const [libraryFilters, setLibraryFilters] = useState(defaultLibraryFilters);
   const [folderExpansion, setFolderExpansion] = useState<Record<string, boolean>>({});
@@ -97,22 +105,29 @@ function AppContent() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([listDocuments(), listDocumentFolders()]).then(([saved, savedFolders]) => {
+    const connection = readDriveConnection().catch(() => undefined);
+    Promise.all([
+      connection.then((saved) => listLibrary(saved?.account.id)), listDocumentFolders(), connection,
+    ]).then(([library, savedFolders, savedConnection]) => {
       if (active) {
-        setDocuments(saved);
+        setDocuments(library.documents);
+        setRemovedDocuments(library.removed);
         setFolders(savedFolders);
+        setDriveConnection(savedConnection);
         setLibraryStatus('ready');
       }
     }, () => { if (active) setLibraryStatus('error'); });
     return () => { active = false; };
   }, [libraryAttempt]);
 
-  const topLevel = !pendingCrop && !pendingEnhancement && !showExport && !nameRequest && !activeDocument && !showFolders;
+  const topLevel = !pendingCrop && !pendingEnhancement && !showExport && !nameRequest && !activeDocument && !showFolders && !showRemoved;
 
   function selectTab(next: AppTab) {
     setTab(next);
     setActiveId(undefined);
     setShowFolders(false);
+    setShowRemoved(false);
+    setSelectedIds([]);
     setOrganizing(false);
     setMessage(undefined);
     setShowCameraSettings(false);
@@ -133,6 +148,15 @@ function AppContent() {
       ocrPage !== undefined || nameRequest || showFolders || organizing) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       if (scanInProgress.current || mutationInProgress.current) return true;
+      if (showRemoved) {
+        setShowRemoved(false);
+        setMessage(undefined);
+        return true;
+      }
+      if (selectedIds.length) {
+        setSelectedIds([]);
+        return true;
+      }
       if (activeId) {
         setActiveId(undefined);
         setMessage(undefined);
@@ -146,7 +170,7 @@ function AppContent() {
       return false;
     });
     return () => back.remove();
-  }, [activeId, nameRequest, ocrPage, pendingCrop, pendingEnhancement, showExport, showFolders, organizing, tab]);
+  }, [activeId, nameRequest, ocrPage, pendingCrop, pendingEnhancement, showExport, showFolders, showRemoved, selectedIds.length, organizing, tab]);
 
   function requestAppend(target: CaptureTarget) {
     if (scanInProgress.current || mutationInProgress.current || pendingCrop) return;
@@ -284,7 +308,7 @@ function AppContent() {
       try {
         if (action === 'export') {
           if (!await Sharing.isAvailableAsync()) throw new Error('Sharing is unavailable');
-          const archive = await createLibraryBackup();
+          const archive = await createLibraryBackup(driveConnection?.account.id);
           await Sharing.shareAsync(archive.uri, {
             mimeType: 'application/octet-stream', UTI: 'public.data', dialogTitle: t('Lưu hoặc chia sẻ bản sao lưu'),
           });
@@ -330,7 +354,12 @@ function AppContent() {
     setMessage(undefined);
     const updated = await mutate(() => saveDocumentOrganization(document.id, { favorite: !document.favorite }),
       () => setMessage(t('Không lưu được phân loại. Hãy thử lại.')));
-    if (updated) upsertDocument(updated);
+    if (updated) {
+      upsertDocument(updated);
+      if (libraryFilters.favorites && !updated.favorite) {
+        setSelectedIds((previous) => previous.filter((id) => id !== updated.id));
+      }
+    }
   }
 
   async function saveOrganization(id: string, changes: Pick<DocumentOrganization, 'folderId' | 'tags'>) {
@@ -417,15 +446,53 @@ function AppContent() {
     if (document) upsertDocument(document);
   }
 
-  async function removeDocument(id: string) {
+  function toggleSelection(id: string) {
+    setSelectedIds((previous) => previous.includes(id) ? previous.filter((selected) => selected !== id) : [...previous, id]);
     setMessage(undefined);
-    const removed = await mutate(async () => { await deleteDocument(id); return true; },
-      () => setMessage(t('Không thể xóa tài liệu. Hãy thử lại.')));
-    if (removed) {
-      forgetAppend(id);
-      setDocuments((previous) => previous.filter((document) => document.id !== id));
-      setActiveId(undefined);
+  }
+
+  async function applyVisibility(ids: string[], action: 'hide' | 'trash' | 'restore') {
+    setDeleteRequest(undefined);
+    setMessage(undefined);
+    await mutate(async () => {
+      await setDocumentsVisibility(ids, action, driveConnection?.account.id);
+      if (action !== 'restore') {
+        setSelectedIds([]);
+        setActiveId(undefined);
+      }
+      refreshLibrary();
+      setMessage(action === 'restore' ? t('Đã khôi phục tài liệu.')
+        : action === 'hide' ? t('Đã gỡ {0} tài liệu khỏi thiết bị.', ids.length)
+          : t('Đã chuyển {0} tài liệu vào Thùng rác.', ids.length));
+    }, () => setMessage(t('Không thể cập nhật tài liệu. Hãy thử lại.')));
+  }
+
+  async function runBatchOcr(mode: OcrMode) {
+    setBatchOcrChoice(false);
+    const selected = new Set(selectedIds);
+    const pages = documents.filter(({ id }) => selected.has(id)).flatMap(({ id, pages }) =>
+      pages.filter(({ text }) => text === undefined).map((page) => ({ id, page })));
+    if (!pages.length) {
+      setMessage(t('Các tài liệu đã chọn đã được nhận dạng.'));
+      return;
     }
+
+    await mutate(async () => {
+      let completed = 0;
+      for (const [index, { id, page }] of pages.entries()) {
+        setMessage(t('Đang nhận dạng trang {0}/{1}…', index + 1, pages.length));
+        try {
+          const result = await recognizeDocumentText(page.uri, mode);
+          upsertDocument(await saveDocumentPageText(id, page.name, result.text, result.engine));
+          completed++;
+        } catch {
+          // Keep the other pages eligible for processing and allow failures to be retried.
+        }
+      }
+      setMessage(completed === pages.length
+        ? t('Đã xử lý {0} trang.', completed)
+        : t('Đã nhận dạng {0}/{1} trang. Bấm lại để thử các trang còn lại.', completed, pages.length));
+    }, () => setMessage(t('Không thể nhận dạng tài liệu. Hãy thử lại.')));
   }
 
   return (
@@ -498,18 +565,31 @@ function AppContent() {
             onExport={() => setShowExport(true)} onOcr={supportsDocumentText ? () => setOcrPage(0) : undefined} onRename={() => requestName('rename')}
             onMovePage={(name, direction) => void editPages(() => moveDocumentPage(activeDocument.id, name, direction))}
             onRemovePage={(name) => void editPages(() => removeDocumentPage(activeDocument.id, name))}
-            onDelete={() => void removeDocument(activeDocument.id)} />
+            onDelete={() => setDeleteRequest([activeDocument.id])} />
         ) : tab === 'settings' ? (
           <SettingsScreen backupAction={backupAction} backupNotice={backupNotice} busy={mutating}
             onBackup={(action) => void runBackup(action)} onLibraryChanged={refreshLibrary}
             runExclusive={async (operation) => { await mutate(operation, () => undefined); }} />
         ) : tab === 'info' ? (
           <AboutScreen />
+        ) : showRemoved ? (
+          <RemovedDocumentsScreen documents={removedDocuments} busy={mutating} message={message}
+            onRestore={(id) => void applyVisibility([id], 'restore')}
+            onBack={() => { setShowRemoved(false); setMessage(undefined); }} />
         ) : showFolders ? (
           <DocumentFoldersScreen folders={folders} onSave={saveFolder} onRemove={removeFolder}
             onBack={() => setShowFolders(false)} />
         ) : tab === 'library' ? (
           <DocumentLibraryScreen documents={documents} folders={folders} filters={libraryFilters} folderExpansion={folderExpansion}
+            selected={selectedIds} busy={mutating || scanning} message={message}
+            onRemoved={() => { setShowRemoved(true); setMessage(undefined); }}
+            onToggleSelection={toggleSelection} onClearSelection={() => { setSelectedIds([]); setMessage(undefined); }}
+            onDelete={() => setDeleteRequest(selectedIds)}
+            onOcr={supportsDocumentText ? () => {
+              if (supportsMlKitText) setBatchOcrChoice(true);
+              else void runBatchOcr('auto');
+            } : undefined}
+            onFavorite={(document) => void toggleFavorite(document)}
             onFolderExpansion={(keys, expanded) => setFolderExpansion((previous) => ({
               ...previous, ...Object.fromEntries(keys.map((key) => [key, expanded])),
             }))}
@@ -588,6 +668,27 @@ function AppContent() {
           </>
         )}
         {topLevel ? <AppTabs active={tab} disabled={scanning || mutating} onChange={selectTab} /> : null}
+        {deleteRequest ? (
+          <ChoiceDialog title={t('Xóa {0} tài liệu?', deleteRequest.length)}
+            description={driveConnection?.account.id
+              ? t('Nếu chọn xóa trên mọi thiết bị, thay đổi sẽ được gửi đến tài khoản {0} ở lần đồng bộ tiếp theo.', driveConnection.account.email)
+              : t('Bạn có thể lấy lại tài liệu trong mục Khôi phục tài liệu.')}
+            onCancel={() => setDeleteRequest(undefined)} choices={[
+              { label: t('Gỡ khỏi thiết bị này'), icon: 'remove-circle-outline',
+                onPress: () => void applyVisibility(deleteRequest, 'hide') },
+              { label: t(driveConnection?.account.id ? 'Xóa trên mọi thiết bị' : 'Chuyển vào Thùng rác'), icon: 'trash-outline',
+                onPress: () => void applyVisibility(deleteRequest, 'trash') },
+            ]} />
+        ) : null}
+        {batchOcrChoice ? (
+          <ChoiceDialog title={t('Nhận dạng chữ hàng loạt')}
+            description={t('Ứng dụng sẽ nhận dạng các trang chưa có kết quả OCR.')}
+            onCancel={() => setBatchOcrChoice(false)} choices={[
+              { label: t('Tự động'), icon: 'flash-outline', onPress: () => void runBatchOcr('auto') },
+              { label: 'Google ML Kit', icon: 'scan-outline', onPress: () => void runBatchOcr('ml-kit') },
+              { label: 'Tesseract', icon: 'text-outline', onPress: () => void runBatchOcr('tesseract') },
+            ]} />
+        ) : null}
         {captureChoice ? (
           <ChoiceDialog title={t('Thêm trang')} onCancel={() => setCaptureChoice(undefined)} choices={[
             { label: 'Google ML Kit', icon: 'scan-outline', onPress: () => chooseCaptureMode('scanner') },

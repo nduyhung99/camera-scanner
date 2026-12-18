@@ -1,10 +1,11 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { syncVisibility } from './driveVisibility';
 import type { SyncKind, SyncRemote, SyncRevision } from './driveClient';
 
 type FolderFamilies = Map<string, string>; // local ID to Drive family
-type SyncItem = { id: string; fingerprint: string; write: (file: File) => Promise<void> };
+type SyncItem = { id: string; fingerprint: string; upload?: boolean; write: (file: File) => Promise<void> };
 type PendingRevision = { id: string; fingerprint: string };
 type SyncLink = {
   local_id: string;
@@ -18,7 +19,7 @@ type SyncLink = {
 export type SyncStore = {
   items(kind: SyncKind, folders: FolderFamilies): Promise<SyncItem[]>;
   apply(
-    revision: SyncRevision, file: File, replacing: string | undefined, folders: FolderFamilies,
+    revision: SyncRevision, file: File, replacing: string | undefined, folders: FolderFamilies, hidden: boolean,
     commit: (id: string, fingerprint: string) => Promise<void>,
   ): Promise<string>;
 };
@@ -67,8 +68,7 @@ function localAncestor(head: SyncRevision, revisions: Map<string, SyncRevision>,
 export async function syncLibrary(db: SQLiteDatabase, store: SyncStore, account: string, remote: SyncRemote) {
   const revisions = new Map((await remote.list()).map((revision) => [revision.id, revision]));
   const folders: FolderFamilies = new Map();
-  let uploaded = 0;
-  let downloaded = 0;
+  let { uploaded, downloaded } = await syncVisibility(db, account, remote);
 
   for (const kind of ['folder', 'document'] as const) {
     const local = new Map((await store.items(kind, folders)).map((item) => [item.id, item]));
@@ -93,6 +93,7 @@ export async function syncLibrary(db: SQLiteDatabase, store: SyncStore, account:
     }
 
     for (const item of local.values()) {
+      if (item.upload === false) continue;
       let link = links.get(item.id);
       if (link?.pending) {
         const committed = revisions.get(link.pending) ?? await remote.find(link.pending);
@@ -137,15 +138,16 @@ export async function syncLibrary(db: SQLiteDatabase, store: SyncStore, account:
     const heads = remoteRevisions.filter(({ id }) => !parents.has(id)).sort((a, b) => a.id < b.id ? -1 : 1);
     const folderHeads = new Map(heads.map((head) => [head.family, head]));
     for (const head of kind === 'folder' ? folderHeads.values() : heads) {
-      if (byRevision.has(head.id)) continue;
+      const direct = byRevision.get(head.id);
+      if (direct && live.has(direct.local_id)) continue;
       const family = families.get(head.family);
-      if (family && !family.live) continue; // All local copies of this family were deleted on this device.
+      if (kind === 'folder' && family && !family.live) continue;
       const ancestor = kind === 'folder' ? family?.live : localAncestor(head, revisions, byRevision);
-      if (ancestor && !live.has(ancestor.local_id)) continue;
+      const hidden = kind === 'document' && Boolean((family && !family.live) || (ancestor && !live.has(ancestor.local_id)));
       let saved: SyncLink | undefined;
       const localId = await withTransfer(async (file) => {
         await remote.download(head.id, file);
-        return store.apply(head, file, ancestor?.local_id, folders, async (id, fingerprint) => {
+        return store.apply(head, file, ancestor?.local_id, folders, hidden, async (id, fingerprint) => {
           saved = await save(id, head, fingerprint);
         });
       });

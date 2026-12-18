@@ -1,19 +1,13 @@
-import preferencesStore from 'expo-sqlite/kv-store';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useAppearance } from './AppearanceProvider';
-import { authorizeDrive, chooseDriveAccount, DriveHttpError, type DriveAccount } from './driveClient';
+import { authorizeDrive, chooseDriveAccount, DriveHttpError } from './driveClient';
+import { readDriveConnection, saveDriveConnection, type DriveConnection } from './drivePreferences';
 import { syncDocumentLibrary } from './documentLibrary';
 import { ActionButton, useUiStyles } from './ui';
 
-type Connection = { account: DriveAccount; connected: boolean; lastSyncByAccount: Record<string, number> };
-type SavedConnection = Omit<Connection, 'lastSyncByAccount'> & {
-  lastSync?: number;
-  lastSyncByAccount?: Connection['lastSyncByAccount'];
-};
 type Action = 'connect' | 'pick' | 'disconnect' | 'sync';
-const preferenceKey = 'camera-scanner-drive-connection';
 
 function driveIssue(error: unknown, t: ReturnType<typeof useAppearance>['t']) {
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
@@ -50,7 +44,7 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
 }) {
   const { t, colors, preferences } = useAppearance();
   const ui = useUiStyles();
-  const [connection, setConnection] = useState<Connection>();
+  const [connection, setConnection] = useState<DriveConnection>();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState<Action>();
@@ -58,13 +52,8 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
 
   useEffect(() => {
     let active = true;
-    preferencesStore.getItemAsync(preferenceKey).then((value) => {
-      if (!active || !value) return;
-      const { account, connected, lastSync, lastSyncByAccount } = JSON.parse(value) as SavedConnection;
-      setConnection({
-        account, connected,
-        lastSyncByAccount: lastSyncByAccount ?? (lastSync ? { [account.id]: lastSync } : {}),
-      });
+    readDriveConnection().then((saved) => {
+      if (active) setConnection(saved);
     }).catch(() => {
       if (active) setLoadError(true);
     }).finally(() => {
@@ -73,8 +62,8 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
     return () => { active = false; };
   }, []);
 
-  async function save(next: Connection) {
-    await preferencesStore.setItemAsync(preferenceKey, JSON.stringify(next));
+  async function save(next: DriveConnection) {
+    await saveDriveConnection(next);
     setConnection(next);
   }
 
@@ -86,6 +75,7 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
       try {
         if (action === 'disconnect' && connection) {
           await save({ ...connection, connected: false });
+          onLibraryChanged();
           return;
         }
         const email = action === 'pick'
@@ -103,6 +93,7 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
         const lastSyncByAccount = connection?.lastSyncByAccount ?? {};
         if (action !== 'sync') {
           await save({ account, connected: true, lastSyncByAccount });
+          onLibraryChanged();
           return;
         }
 

@@ -2,14 +2,15 @@ import { requireOptionalNativeModule } from 'expo';
 import { File } from 'expo-file-system';
 import { fetch } from 'expo/fetch';
 
+import type { DriveVisibilityEvent, VisibilityRemote } from './driveVisibility';
+
 export type DriveAccount = { id: string; email: string };
 export type SyncKind = 'folder' | 'document';
 export type SyncRevision = { id: string; family: string; parent: string | null; kind: SyncKind };
 
-export interface SyncRemote {
+export interface SyncRemote extends VisibilityRemote {
   list(): Promise<SyncRevision[]>;
   find(id: string): Promise<SyncRevision | null>;
-  allocate(): Promise<string>;
   upload(revision: SyncRevision, file: File): Promise<void>;
   download(id: string, file: File): Promise<void>;
 }
@@ -24,6 +25,7 @@ const native = requireOptionalNativeModule<{
 const api = 'https://www.googleapis.com/drive/v3';
 const uploadApi = 'https://www.googleapis.com/upload/drive/v3/files';
 const protocol = 'camera-scanner-sync-v1';
+const visibilityProtocol = 'camera-scanner-visibility-v1';
 const fields = 'id,appProperties';
 const mimeType = 'application/octet-stream';
 
@@ -72,6 +74,17 @@ function parseRevision({ id, appProperties: p }: {
   return { id, family: p.family, kind: p.kind, parent };
 }
 
+function parseVisibility({ id, appProperties: p }: {
+  id?: unknown; appProperties?: Record<string, unknown>;
+}): DriveVisibilityEvent {
+  const version = Number(p?.version);
+  if (!validId(id) || p?.protocol !== visibilityProtocol || !validId(p.family) ||
+    !Number.isSafeInteger(version) || version < 1 || (p.state !== 'trash' && p.state !== 'active')) {
+    throw new Error('Invalid Drive visibility event');
+  }
+  return { id, family: p.family, version, trashed: p.state === 'trash' };
+}
+
 export async function authorizeDrive(email?: string) {
   if (!native) throw new Error('Drive authorization is unavailable');
   const token = await native.authorizeDrive(email ?? null);
@@ -93,24 +106,54 @@ export async function authorizeDrive(email?: string) {
     }
   }
 
+  async function listFiles<T>(fileProtocol: string, parse: (value: {
+    id?: unknown; appProperties?: Record<string, unknown>;
+  }) => T): Promise<T[]> {
+    const files: T[] = [];
+    let cursor = '';
+    do {
+      const params = new URLSearchParams({
+        spaces: 'appDataFolder',
+        q: `trashed = false and appProperties has { key='protocol' and value='${fileProtocol}' }`,
+        fields: `nextPageToken,files(${fields})`,
+        pageSize: '1000',
+      });
+      if (cursor) params.set('pageToken', cursor);
+      const response = await request(`${api}/files?${params}`);
+      const page = await response.json();
+      for (const file of page.files ?? []) files.push(parse(file));
+      cursor = page.nextPageToken ?? '';
+    } while (cursor);
+    return files;
+  }
+
   const remote: SyncRemote = {
-    async list() {
-      const revisions: SyncRevision[] = [];
-      let cursor = '';
-      do {
-        const params = new URLSearchParams({
-          spaces: 'appDataFolder',
-          q: `trashed = false and appProperties has { key='protocol' and value='${protocol}' }`,
-          fields: `nextPageToken,files(${fields})`,
-          pageSize: '1000',
+    list: () => listFiles(protocol, parseRevision),
+    listVisibility: () => listFiles(visibilityProtocol, parseVisibility),
+    async findVisibility(id) {
+      const response = await request(`${api}/files/${id}?fields=${fields}`, undefined, true);
+      return response.status === 404 ? null : parseVisibility(await response.json());
+    },
+    async uploadVisibility(event) {
+      try {
+        await request(`${api}/files?fields=id`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+          body: JSON.stringify({
+            id: event.id, parents: ['appDataFolder'], name: `${event.id}.visibility`,
+            appProperties: {
+              protocol: visibilityProtocol, family: event.family, version: String(event.version),
+              state: event.trashed ? 'trash' : 'active',
+            },
+          }),
         });
-        if (cursor) params.set('pageToken', cursor);
-        const response = await request(`${api}/files?${params}`);
-        const page = await response.json();
-        for (const file of page.files ?? []) revisions.push(parseRevision(file));
-        cursor = page.nextPageToken ?? '';
-      } while (cursor);
-      return revisions;
+      } catch (error) {
+        if (!(error instanceof DriveHttpError) || error.status !== 409) throw error;
+        const response = await request(`${api}/files/${event.id}?fields=${fields}`);
+        const stored = parseVisibility(await response.json());
+        if (stored.family !== event.family || stored.version !== event.version ||
+          stored.trashed !== event.trashed) throw error;
+      }
     },
     async find(id) {
       const response = await request(`${api}/files/${id}?fields=${fields}`, undefined, true);

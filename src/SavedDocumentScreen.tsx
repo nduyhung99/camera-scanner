@@ -32,13 +32,6 @@ export default function SavedDocumentScreen({
   const ui = useUiStyles();
   const count = document.pages.length;
 
-  function confirmDelete() {
-    Alert.alert(t('Xóa tài liệu?'), t('Tài liệu “{0}” và {1} trang sẽ bị xóa khỏi thư viện.', document.title, count), [
-      { text: t('Hủy'), style: 'cancel' },
-      { text: t('Xóa tài liệu'), style: 'destructive', onPress: onDelete },
-    ]);
-  }
-
   function confirmRemove(name: string, number: number) {
     Alert.alert(t('Xóa trang {0}?', number), t('Trang này sẽ bị xóa khỏi tài liệu.'), [
       { text: t('Hủy'), style: 'cancel' },
@@ -67,7 +60,7 @@ export default function SavedDocumentScreen({
               <ActionButton label={document.favorite ? t('Bỏ yêu thích') : t('Đánh dấu yêu thích')}
                 icon={document.favorite ? 'star' : 'star-outline'} onPress={onToggleFavorite} disabled={busy} style={styles.cell} />
               <ActionButton label={t('Đổi tên')} icon="create-outline" onPress={onRename} disabled={busy} style={styles.cell} />
-              <ActionButton label={t('Xóa tài liệu')} icon="trash-outline" onPress={confirmDelete} disabled={busy} style={styles.cell} />
+              <ActionButton label={t('Xóa tài liệu')} icon="trash-outline" onPress={onDelete} disabled={busy} style={styles.cell} />
             </View>
           </View>
         )}

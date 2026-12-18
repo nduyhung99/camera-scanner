@@ -20,6 +20,7 @@ type LibraryRow = DocumentRow | FolderRow;
 
 export default function DocumentLibraryScreen({
   documents, folders, filters, folderExpansion, loading, error, onFilter, onFolderExpansion, onFolders, onRetry, onOpen, onScan,
+  selected, busy, message, onRemoved, onToggleSelection, onClearSelection, onDelete, onOcr, onFavorite,
 }: {
   documents: StoredDocument[];
   folders: DocumentFolder[];
@@ -33,11 +34,22 @@ export default function DocumentLibraryScreen({
   onFilter: (changes: Partial<LibraryFilters>) => void;
   onFolderExpansion: (keys: string[], expanded: boolean) => void;
   onFolders: () => void;
+  selected: string[];
+  busy: boolean;
+  message?: string;
+  onRemoved: () => void;
+  onToggleSelection: (id: string) => void;
+  onClearSelection: () => void;
+  onDelete: () => void;
+  onOcr?: () => void;
+  onFavorite: (document: StoredDocument) => void;
 }) {
   const { t, colors, preferences } = useAppearance();
   const formatDate = new Intl.DateTimeFormat(preferences.language === 'en' ? 'en' : 'vi-VN', dateOptions);
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
+  const selecting = selected.length > 0;
+  const selectedIds = new Set(selected);
   const [filterChoice, setFilterChoice] = useState<'folder' | 'tag'>();
   const query = searchKey(filters.search);
   const folderNames = useMemo(() => new Map(folders.map(({ id, name }) => [id, name])), [folders]);
@@ -94,7 +106,17 @@ export default function DocumentLibraryScreen({
   return (
     <View style={styles.screen}>
       <ScreenHeader title={t('Tài liệu')} subtitle={loading || error ? undefined : t('{0} tài liệu', documents.length)} icon="folder-open-outline" />
-      {documents.length > 0 ? (
+      {message ? <Text accessibilityLiveRegion="polite" style={[ui.body, styles.notice]}>{message}</Text> : null}
+      {selecting ? (
+        <View style={styles.filters}>
+          <Text accessibilityRole="header" accessibilityLiveRegion="polite"
+            style={[ui.heading, styles.selectionCount]}>{t('Đã chọn {0} tài liệu', selected.length)}</Text>
+          {onOcr ? <ActionButton label={t('Nhận dạng chữ')} icon="text-outline" disabled={busy} onPress={onOcr} /> : null}
+          <ActionButton label={t('Xóa')} icon="trash-outline" disabled={busy} onPress={onDelete} />
+          <ActionButton label={t('Bỏ chọn')} icon="close-outline" disabled={busy} onPress={onClearSelection} />
+        </View>
+      ) : null}
+      {!selecting && documents.length > 0 ? (
         <View style={styles.search}>
           <Ionicons name="search-outline" size={20} color={colors.muted} />
           <TextInput
@@ -103,8 +125,9 @@ export default function DocumentLibraryScreen({
           />
         </View>
       ) : null}
-      {!loading && !error ? (
+      {!selecting && !loading && !error ? (
         <View style={styles.filters}>
+          <ActionButton label={t('Thùng rác')} icon="trash-outline" onPress={onRemoved} style={styles.filter} />
           <ActionButton label={t('Quản lý thư mục')} icon="folder-outline" onPress={onFolders} style={styles.filter} />
           {documents.length ? (
             <>
@@ -185,27 +208,48 @@ export default function DocumentLibraryScreen({
               <Ionicons name={row.expanded ? 'chevron-down' : 'chevron-forward'} color={colors.accent} size={22} />
             </Pressable>
           ) : (
-            <Pressable
-              accessibilityRole="button" accessibilityLabel={t('{0}, {1} trang', row.document.title, row.document.pages.length)}
-              onPress={() => onOpen(row.document.id, row.page ? row.page - 1 : undefined)}
-              style={({ pressed }) => [
-                ui.card, styles.row,
-                row.lastInFolder !== undefined
-                  ? [styles.folderDocument, row.lastInFolder && styles.lastFolderDocument]
-                  : index > 0 && styles.rowSpacing,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Image source={{ uri: row.document.pages[0]?.uri }} resizeMode="contain" resizeMethod="resize" style={styles.cover} />
-              <View style={styles.summary}>
-                <Text numberOfLines={2} style={styles.title}>{row.document.title}</Text>
-                <Text style={ui.body}>{t('{0} trang', row.document.pages.length)} · {formatDate.format(row.document.updatedAt)}</Text>
-                {row.document.tags.length ? <Text numberOfLines={1} style={styles.match}>{row.document.tags.join(' · ')}</Text> : null}
-                {row.page ? <Text style={styles.match}>{t('Khớp nội dung trang {0}', row.page)}</Text> : null}
-              </View>
-              {row.document.favorite ? <Ionicons name="star" size={18} color={colors.accent} accessibilityLabel={t('Yêu thích')} /> : null}
-              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-            </Pressable>
+            <View style={[
+              ui.card, styles.row,
+              row.lastInFolder !== undefined
+                ? [styles.folderDocument, row.lastInFolder && styles.lastFolderDocument]
+                : index > 0 && styles.rowSpacing,
+              selectedIds.has(row.document.id) && styles.selectedRow,
+            ]}>
+              <Pressable
+                accessibilityRole={selecting ? 'checkbox' : 'button'}
+                accessibilityLabel={t('{0}, {1} trang', row.document.title, row.document.pages.length)}
+                accessibilityHint={selecting ? undefined : t('Nhấn giữ để chọn tài liệu.')}
+                accessibilityState={selecting ? { checked: selectedIds.has(row.document.id) } : undefined}
+                accessibilityActions={selecting ? undefined : [{ name: 'longpress', label: t('Chọn tài liệu') }]}
+                onAccessibilityAction={({ nativeEvent }) => {
+                  if (nativeEvent.actionName === 'longpress') onToggleSelection(row.document.id);
+                }}
+                disabled={busy}
+                onLongPress={() => onToggleSelection(row.document.id)}
+                onPress={() => {
+                  if (selecting) onToggleSelection(row.document.id);
+                  else onOpen(row.document.id, row.page ? row.page - 1 : undefined);
+                }}
+                style={({ pressed }) => [styles.rowContent, pressed && styles.pressed]}
+              >
+                {selecting ? <Ionicons name={selectedIds.has(row.document.id) ? 'checkbox' : 'square-outline'}
+                  color={colors.accent} size={21} /> : null}
+                <Image source={{ uri: row.document.pages[0]?.uri }} resizeMode="contain" resizeMethod="resize" style={styles.cover} />
+                <View style={styles.summary}>
+                  <Text numberOfLines={2} style={styles.title}>{row.document.title}</Text>
+                  <Text style={ui.body}>{t('{0} trang', row.document.pages.length)} · {formatDate.format(row.document.updatedAt)}</Text>
+                  {row.document.tags.length ? <Text numberOfLines={1} style={styles.match}>{row.document.tags.join(' · ')}</Text> : null}
+                  {row.page ? <Text style={styles.match}>{t('Khớp nội dung trang {0}', row.page)}</Text> : null}
+                </View>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: row.document.favorite }}
+                accessibilityLabel={t(row.document.favorite ? 'Bỏ yêu thích: {0}' : 'Đánh dấu yêu thích: {0}', row.document.title)}
+                disabled={busy} onPress={() => onFavorite(row.document)}
+                style={({ pressed }) => [styles.favorite, pressed && styles.pressed]}>
+                <Ionicons name={row.document.favorite ? 'star' : 'star-outline'} size={21}
+                  color={row.document.favorite ? colors.accent : colors.muted} />
+              </Pressable>
+            </View>
           )}
         />
       )}
@@ -244,6 +288,11 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   rowSpacing: { marginTop: space.md },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.md, padding: space.xl },
   empty: { alignItems: 'center', gap: space.lg },
+  notice: { paddingHorizontal: space.lg, paddingBottom: space.sm },
+  selectionCount: { width: '100%' },
+  selectedRow: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+  rowContent: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  favorite: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
   folderRow: {
     flexDirection: 'row', alignItems: 'center', minHeight: 66, padding: space.md, gap: space.md,
