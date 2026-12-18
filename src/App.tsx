@@ -1,10 +1,11 @@
 import { File } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BackHandler,
   FlatList,
   Image,
+  Keyboard,
   Linking,
   Platform,
   StatusBar,
@@ -37,7 +38,6 @@ import { recognizeDocumentText, supportsDocumentText, supportsMlKitText, type Oc
 import { readDriveConnection, type DriveConnection } from './drivePreferences';
 import RemovedDocumentsScreen from './RemovedDocumentsScreen';
 import { InvalidLibraryBackup } from './libraryBackupFormat';
-import { ScrollMemoryProvider, useScrollMemory } from './ScrollMemory';
 import SavedDocumentScreen from './SavedDocumentScreen';
 import { scanDocument } from './scanner';
 import { AppearanceProvider, useAppearance, useStyles } from './AppearanceProvider';
@@ -59,7 +59,7 @@ type PageEdit = 'crop' | 'filter' | -90 | 90;
 const hasCameraChoice = Platform.OS === 'android';
 
 export default function App() {
-  return <AppearanceProvider><ScrollMemoryProvider><AppContent /></ScrollMemoryProvider></AppearanceProvider>;
+  return <AppearanceProvider><AppContent /></AppearanceProvider>;
 }
 
 function AppContent() {
@@ -95,7 +95,6 @@ function AppContent() {
   const [failedAppends, setFailedAppends] = useState<Record<string, PageInput[]>>({});
   const pendingPages = activeId ? failedAppends[activeId] : undefined;
   const [session, setSession] = useState<ScanSession | null>(null);
-  const scanScroll = useScrollMemory<FlatList<PageInput>>('scan:' + (session?.id ?? 0));
   const [pendingCrop, setPendingCrop] = useState<{ photo: DocumentPhoto; target: PageTarget } | null>(null);
   const [pendingEnhancement, setPendingEnhancement] = useState<{ uri: string; target: PageTarget } | null>(null);
   const [editChoice, setEditChoice] = useState<EditTarget>();
@@ -136,9 +135,14 @@ function AppContent() {
     return () => { active = false; };
   }, [libraryAttempt]);
 
-  const topLevel = !pendingCrop && !pendingEnhancement && !showExport && !nameRequest && !activeDocument && !showFolders && !showRemoved;
+  const editorOpen = Boolean(pendingEnhancement || pendingCrop || nameRequest ||
+    (showExport && (activeDocument || session)) || (activeDocument && (ocrPage !== undefined || organizing)));
+  const topLevel = !editorOpen && !activeDocument && !showFolders && !showRemoved;
+  const scanMessage = tab === 'scan' && !activeDocument ? message : undefined;
+  const libraryMessage = tab === 'library' && !activeDocument && !showFolders && !showRemoved ? message : undefined;
 
   function selectTab(next: AppTab) {
+    Keyboard.dismiss();
     setTab(next);
     setActiveId(undefined);
     setShowFolders(false);
@@ -517,175 +521,190 @@ function AppContent() {
     <SafeAreaProvider>
       <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
       <SafeAreaView style={styles.screen}>
-        {pendingEnhancement ? (
-          <EnhanceScreen
-            key={pendingEnhancement.uri}
-            uri={pendingEnhancement.uri}
-            initialMode={'page' in pendingEnhancement.target ? 'original' : 'enhanced'}
-            onCancel={() => {
-              setPendingEnhancement(null);
-              setMessage(t('Đã hủy chỉnh trang.'));
-            }}
-            onConfirm={(uri) => {
-              const { target, uri: baseUri } = pendingEnhancement;
-              setPendingEnhancement(null);
-              if ('page' in target) void finishEdit(target, uri, baseUri);
-              else void finishCapture([{ uri, baseUri }], target);
-            }}
-          />
-        ) : pendingCrop ? (
-          <CropScreen
-            photo={pendingCrop.photo}
-            startAtEdges={'page' in pendingCrop.target}
-            onCancel={() => {
-              setPendingCrop(null);
-              setMessage(t('Đã hủy chỉnh trang.'));
-            }}
-            onConfirm={(uri) => {
-              setPendingEnhancement({ uri, target: pendingCrop.target });
-              setPendingCrop(null);
-              setMessage(undefined);
-            }}
-          />
-        ) : nameRequest ? (
-          <DocumentNameScreen initialTitle={nameRequest === 'rename' ? activeDocument?.title ?? '' : ''}
-            renaming={nameRequest === 'rename'} saving={mutating} error={nameError}
-            onBack={() => setNameRequest(undefined)} onSave={(title) => void saveTitle(title)} />
-        ) : showExport && (activeDocument || session) ? (
-          <ExportScreen
-            images={activeDocument?.pages.map(({ uri }) => uri) ?? session?.images.map(pageUri) ?? []}
-            scrollKey={activeDocument?.id ?? String(session?.id ?? 0)}
-            ocrEngines={activeDocument?.pages.map(({ ocrEngine }) => ocrEngine)}
-            documentName={activeDocument?.title} onBack={() => setShowExport(false)}
-          />
-        ) : ocrPage !== undefined && activeDocument ? (
-          <DocumentOcrScreen document={activeDocument} initialPage={ocrPage} onBack={() => setOcrPage(undefined)}
-            onRecognized={async (page, { text, engine }) => {
-              upsertDocument(await saveDocumentPageText(activeDocument.id, page.name, text, engine));
-            }} />
-        ) : organizing && activeDocument ? (
-          <DocumentOrganizationScreen document={activeDocument} folders={folders}
-            onSave={(changes) => saveOrganization(activeDocument.id, changes)} onBack={() => setOrganizing(false)} />
-        ) : activeDocument ? (
-          <SavedDocumentScreen document={activeDocument} busy={mutating || scanning} message={message}
-            folderName={folders.find(({ id }) => id === activeDocument.folderId)?.name}
-            onOrganize={() => { setMessage(undefined); setOrganizing(true); }}
-            onToggleFavorite={() => void toggleFavorite(activeDocument)}
-            onSettings={showCameraSettings ? openCameraSettings : undefined}
-            failedAppend={pendingPages ? {
-              retry: () => void appendPages(activeDocument.id, pendingPages),
-              discard: () => {
-                forgetAppend(activeDocument.id);
-                setMessage(t('Đã bỏ các trang chưa lưu.'));
-              },
-            } : undefined}
-            onBack={closeDocument} onAdd={() => requestAppend({ append: true, documentId: activeDocument.id })}
-            onEditPage={hasCameraChoice ? (page) => setEditChoice({ documentId: activeDocument.id, page }) : undefined}
-            onExport={() => setShowExport(true)} onOcr={supportsDocumentText ? () => setOcrPage(0) : undefined} onRename={() => requestName('rename')}
-            onMovePage={(name, direction) => void editPages(() => moveDocumentPage(activeDocument.id, name, direction))}
-            onRemovePage={(name) => void editPages(() => removeDocumentPage(activeDocument.id, name))}
-            onDelete={() => setDeleteRequest([activeDocument.id])} />
-        ) : tab === 'settings' ? (
-          <SettingsScreen backupAction={backupAction} backupNotice={backupNotice} busy={mutating}
-            onBackup={(action) => void runBackup(action)} onLibraryChanged={refreshLibrary}
-            runExclusive={async (operation) => { await mutate(operation, () => undefined); }} />
-        ) : tab === 'info' ? (
-          <AboutScreen />
-        ) : showRemoved ? (
-          <RemovedDocumentsScreen documents={removedDocuments} busy={mutating} message={message}
-            onRestore={(id) => void applyVisibility([id], 'restore')}
-            onBack={() => { setShowRemoved(false); setMessage(undefined); }} />
-        ) : showFolders ? (
-          <DocumentFoldersScreen folders={folders} onSave={saveFolder} onRemove={removeFolder}
-            onBack={() => setShowFolders(false)} />
-        ) : tab === 'library' ? (
-          <DocumentLibraryScreen documents={documents} folders={folders} filters={libraryFilters} folderExpansion={folderExpansion}
-            selected={selectedIds} busy={mutating || scanning} message={message}
-            removedCount={removedDocuments.length} refreshing={libraryRefreshing}
-            refreshError={libraryRefreshError} onRefresh={refreshLibrary}
-            onRemoved={() => { setShowRemoved(true); setMessage(undefined); }}
-            onToggleSelection={toggleSelection} onClearSelection={() => { setSelectedIds([]); setMessage(undefined); }}
-            onDelete={() => setDeleteRequest(selectedIds)}
-            onOcr={supportsDocumentText ? () => {
-              if (supportsMlKitText) setBatchOcrChoice(true);
-              else void runBatchOcr('auto');
-            } : undefined}
-            onFavorite={(document) => void toggleFavorite(document)}
-            onFolderExpansion={(keys, expanded) => setFolderExpansion((previous) => ({
-              ...previous, ...Object.fromEntries(keys.map((key) => [key, expanded])),
-            }))}
-            onFilter={(changes) => setLibraryFilters((previous) => ({ ...previous, ...changes }))}
-            onFolders={() => setShowFolders(true)} loading={libraryStatus === 'loading'}
-            error={libraryStatus === 'error'} onRetry={refreshLibrary}
-            onOpen={(id, pageIndex) => {
-              setMessage(undefined);
-              setActiveId(id);
-              setOcrPage(supportsDocumentText ? pageIndex : undefined);
-            }}
-            onScan={() => void scanPages('scanner', { append: false })} />
-        ) : (
-          <>
-            <ScreenHeader title="Camera Scanner" icon="scan-outline" />
+        <View style={styles.pages}>
+          <ScreenLayer active={topLevel}>
+            <View style={styles.pages}>
+              <RetainedTab active={tab === 'scan'}>
+                <ScreenHeader title="Camera Scanner" icon="scan-outline" />
 
-            {session ? (
-              <FlatList {...scanScroll}
-                key={session.id}
-                style={styles.pages}
-                contentContainerStyle={styles.pageList}
-                data={session.images}
-                keyExtractor={(item, index) => `${index}-${pageUri(item)}`}
-                ListHeaderComponent={
-                  <View style={styles.headerRow}>
-                    <View>
-                      <Text accessibilityRole="header" style={ui.heading}>{t('Bản quét')}</Text>
-                      <Text style={ui.body}>{t('{0} trang', session.images.length)}</Text>
-                    </View>
-                    <ActionButton label={t('Xuất')} icon="share-outline" disabled={scanning}
-                      onPress={() => setShowExport(true)} />
+                {session ? (
+                  <FlatList
+                    key={session.id}
+                    style={styles.pages}
+                    contentContainerStyle={styles.pageList}
+                    data={session.images}
+                    keyExtractor={(item, index) => `${index}-${pageUri(item)}`}
+                    ListHeaderComponent={
+                      <View style={styles.headerRow}>
+                        <View>
+                          <Text accessibilityRole="header" style={ui.heading}>{t('Bản quét')}</Text>
+                          <Text style={ui.body}>{t('{0} trang', session.images.length)}</Text>
+                        </View>
+                        <ActionButton label={t('Xuất')} icon="share-outline" disabled={scanning}
+                          onPress={() => setShowExport(true)} />
+                      </View>
+                    }
+                    renderItem={({ item, index }) => <ScanPage uri={pageUri(item)} page={index + 1} />}
+                  />
+                ) : (
+                  <View style={styles.empty}>
+                    <Image source={appIcon} style={styles.documentIcon} accessible={false} />
+                    <Text style={ui.heading}>{t('Chưa có bản quét')}</Text>
+                    <Text style={styles.emptyDescription}>{t('Đặt tài liệu trên mặt phẳng và để lộ cả bốn góc.')}</Text>
                   </View>
-                }
-                renderItem={({ item, index }) => <ScanPage uri={pageUri(item)} page={index + 1} />}
-              />
-            ) : (
-              <View style={styles.empty}>
-                <Image source={appIcon} style={styles.documentIcon} accessible={false} />
-                <Text style={ui.heading}>{t('Chưa có bản quét')}</Text>
-                <Text style={styles.emptyDescription}>{t('Đặt tài liệu trên mặt phẳng và để lộ cả bốn góc.')}</Text>
-              </View>
-            )}
+                )}
 
-            <View style={ui.footer}>
-              {message ? (
-                <Text accessibilityRole="alert" style={ui.body}>{message}</Text>
-              ) : null}
-              {showCameraSettings ? (
-                <ActionButton label={t('Mở Cài đặt')} icon="settings-outline" disabled={scanning} onPress={openCameraSettings} />
-              ) : null}
-              {session ? (
-                <ActionButton primary icon="save-outline" label={t('Lưu tài liệu')} disabled={scanning}
-                  onPress={() => requestName('new')} />
-              ) : null}
-              <ActionButton
-                primary={!session} icon="scan-outline" busy={scanning}
-                label={scanning ? t('Đang quét…') : session ? t('Quét tài liệu mới') : t('Quét tài liệu')}
-                onPress={() => void scanPages('scanner', { append: false })}
-              />
-              {hasCameraChoice ? (
-                <ActionButton icon="camera-outline" disabled={scanning}
-                  label={session ? t('Thêm trang') : t('Chụp bằng camera')}
-                  onPress={() => {
-                    if (session) requestAppend({ append: true });
-                    else void scanPages('camera', { append: false });
-                  }} />
-              ) : null}
-              {hasCameraChoice && !session ? (
-                <ActionButton icon="images-outline" label={t('Nhập ảnh')} disabled={scanning}
-                  onPress={() => void scanPages('photos', { append: false })} />
-              ) : null}
+                <View style={ui.footer}>
+                  {scanMessage ? (
+                    <Text accessibilityRole="alert" style={ui.body}>{scanMessage}</Text>
+                  ) : null}
+                  {tab === 'scan' && !activeDocument && showCameraSettings ? (
+                    <ActionButton label={t('Mở Cài đặt')} icon="settings-outline" disabled={scanning} onPress={openCameraSettings} />
+                  ) : null}
+                  {session ? (
+                    <ActionButton primary icon="save-outline" label={t('Lưu tài liệu')} disabled={scanning}
+                      onPress={() => requestName('new')} />
+                  ) : null}
+                  <ActionButton
+                    primary={!session} icon="scan-outline" busy={scanning}
+                    label={scanning ? t('Đang quét…') : session ? t('Quét tài liệu mới') : t('Quét tài liệu')}
+                    onPress={() => void scanPages('scanner', { append: false })}
+                  />
+                  {hasCameraChoice ? (
+                    <ActionButton icon="camera-outline" disabled={scanning}
+                      label={session ? t('Thêm trang') : t('Chụp bằng camera')}
+                      onPress={() => {
+                        if (session) requestAppend({ append: true });
+                        else void scanPages('camera', { append: false });
+                      }} />
+                  ) : null}
+                  {hasCameraChoice && !session ? (
+                    <ActionButton icon="images-outline" label={t('Nhập ảnh')} disabled={scanning}
+                      onPress={() => void scanPages('photos', { append: false })} />
+                  ) : null}
+                </View>
+              </RetainedTab>
+              <RetainedTab active={tab === 'library'}>
+                <DocumentLibraryScreen documents={documents} folders={folders} filters={libraryFilters} folderExpansion={folderExpansion}
+                  selected={selectedIds} busy={mutating || scanning} message={libraryMessage}
+                  removedCount={removedDocuments.length} refreshing={libraryRefreshing}
+                  refreshError={libraryRefreshError} onRefresh={refreshLibrary}
+                  onRemoved={() => { Keyboard.dismiss(); setShowRemoved(true); setMessage(undefined); }}
+                  onToggleSelection={toggleSelection} onClearSelection={() => { setSelectedIds([]); setMessage(undefined); }}
+                  onDelete={() => setDeleteRequest(selectedIds)}
+                  onOcr={supportsDocumentText ? () => {
+                    if (supportsMlKitText) setBatchOcrChoice(true);
+                    else void runBatchOcr('auto');
+                  } : undefined}
+                  onFavorite={(document) => void toggleFavorite(document)}
+                  onFolderExpansion={(keys, expanded) => setFolderExpansion((previous) => ({
+                    ...previous, ...Object.fromEntries(keys.map((key) => [key, expanded])),
+                  }))}
+                  onFilter={(changes) => setLibraryFilters((previous) => ({ ...previous, ...changes }))}
+                  onFolders={() => { Keyboard.dismiss(); setShowFolders(true); }} loading={libraryStatus === 'loading'}
+                  error={libraryStatus === 'error'} onRetry={refreshLibrary}
+                  onOpen={(id, pageIndex) => {
+                    Keyboard.dismiss();
+                    setMessage(undefined);
+                    setActiveId(id);
+                    setOcrPage(supportsDocumentText ? pageIndex : undefined);
+                  }}
+                  onScan={() => void scanPages('scanner', { append: false })} />
+              </RetainedTab>
+              <RetainedTab active={tab === 'settings'}>
+                <SettingsScreen backupAction={backupAction} backupNotice={backupNotice} busy={mutating}
+                  onBackup={(action) => void runBackup(action)} onLibraryChanged={refreshLibrary}
+                  runExclusive={async (operation) => { await mutate(operation, () => undefined); }} />
+              </RetainedTab>
+              <RetainedTab active={tab === 'info'}>
+                <AboutScreen />
+              </RetainedTab>
             </View>
-          </>
-        )}
-        {topLevel ? <AppTabs active={tab} disabled={scanning || mutating} onChange={selectTab} /> : null}
+            <AppTabs active={tab} disabled={scanning || mutating} onChange={selectTab} />
+          </ScreenLayer>
+          {activeDocument ? (
+            <ScreenLayer active={!editorOpen}>
+              <SavedDocumentScreen key={activeDocument.id} document={activeDocument} busy={mutating || scanning} message={message}
+                folderName={folders.find(({ id }) => id === activeDocument.folderId)?.name}
+                onOrganize={() => { setMessage(undefined); setOrganizing(true); }}
+                onToggleFavorite={() => void toggleFavorite(activeDocument)}
+                onSettings={showCameraSettings ? openCameraSettings : undefined}
+                failedAppend={pendingPages ? {
+                  retry: () => void appendPages(activeDocument.id, pendingPages),
+                  discard: () => {
+                    forgetAppend(activeDocument.id);
+                    setMessage(t('Đã bỏ các trang chưa lưu.'));
+                  },
+                } : undefined}
+                onBack={closeDocument} onAdd={() => requestAppend({ append: true, documentId: activeDocument.id })}
+                onEditPage={hasCameraChoice ? (page) => setEditChoice({ documentId: activeDocument.id, page }) : undefined}
+                onExport={() => setShowExport(true)} onOcr={supportsDocumentText ? () => setOcrPage(0) : undefined} onRename={() => requestName('rename')}
+                onMovePage={(name, direction) => void editPages(() => moveDocumentPage(activeDocument.id, name, direction))}
+                onRemovePage={(name) => void editPages(() => removeDocumentPage(activeDocument.id, name))}
+                onDelete={() => setDeleteRequest([activeDocument.id])} />
+            </ScreenLayer>
+          ) : null}
+          {!topLevel && (editorOpen || !activeDocument) ? (
+            <ScreenLayer active>
+              {pendingEnhancement ? (
+                <EnhanceScreen
+                  key={pendingEnhancement.uri}
+                  uri={pendingEnhancement.uri}
+                  initialMode={'page' in pendingEnhancement.target ? 'original' : 'enhanced'}
+                  onCancel={() => {
+                    setPendingEnhancement(null);
+                    setMessage(t('Đã hủy chỉnh trang.'));
+                  }}
+                  onConfirm={(uri) => {
+                    const { target, uri: baseUri } = pendingEnhancement;
+                    setPendingEnhancement(null);
+                    if ('page' in target) void finishEdit(target, uri, baseUri);
+                    else void finishCapture([{ uri, baseUri }], target);
+                  }}
+                />
+              ) : pendingCrop ? (
+                <CropScreen
+                  photo={pendingCrop.photo}
+                  startAtEdges={'page' in pendingCrop.target}
+                  onCancel={() => {
+                    setPendingCrop(null);
+                    setMessage(t('Đã hủy chỉnh trang.'));
+                  }}
+                  onConfirm={(uri) => {
+                    setPendingEnhancement({ uri, target: pendingCrop.target });
+                    setPendingCrop(null);
+                    setMessage(undefined);
+                  }}
+                />
+              ) : nameRequest ? (
+                <DocumentNameScreen initialTitle={nameRequest === 'rename' ? activeDocument?.title ?? '' : ''}
+                  renaming={nameRequest === 'rename'} saving={mutating} error={nameError}
+                  onBack={() => setNameRequest(undefined)} onSave={(title) => void saveTitle(title)} />
+              ) : showExport && (activeDocument || session) ? (
+                <ExportScreen
+                  images={activeDocument?.pages.map(({ uri }) => uri) ?? session?.images.map(pageUri) ?? []}
+                  ocrEngines={activeDocument?.pages.map(({ ocrEngine }) => ocrEngine)}
+                  documentName={activeDocument?.title} onBack={() => setShowExport(false)}
+                />
+              ) : ocrPage !== undefined && activeDocument ? (
+                <DocumentOcrScreen document={activeDocument} initialPage={ocrPage} onBack={() => setOcrPage(undefined)}
+                  onRecognized={async (page, { text, engine }) => {
+                    upsertDocument(await saveDocumentPageText(activeDocument.id, page.name, text, engine));
+                  }} />
+              ) : organizing && activeDocument ? (
+                <DocumentOrganizationScreen document={activeDocument} folders={folders}
+                  onSave={(changes) => saveOrganization(activeDocument.id, changes)} onBack={() => setOrganizing(false)} />
+              ) : showRemoved ? (
+                <RemovedDocumentsScreen documents={removedDocuments} busy={mutating} message={message}
+                  onRestore={(id) => void applyVisibility([id], 'restore')}
+                  onBack={() => { setShowRemoved(false); setMessage(undefined); }} />
+              ) : showFolders ? (
+                <DocumentFoldersScreen folders={folders} onSave={saveFolder} onRemove={removeFolder}
+                  onBack={() => setShowFolders(false)} />
+              ) : null}
+            </ScreenLayer>
+          ) : null}
+        </View>
         {deleteRequest ? (
           <ChoiceDialog title={t('Xóa {0} tài liệu?', deleteRequest.length)}
             description={driveConnection?.account.id
@@ -726,6 +745,25 @@ function AppContent() {
     </SafeAreaProvider>
   );
 }
+
+function ScreenLayer({ active, children }: { active: boolean; children: ReactNode }) {
+  // Preserve the native view and its layout while another screen covers it.
+  return (
+    <View collapsable={false} style={[StyleSheet.absoluteFill, !active && hiddenLayer]} pointerEvents={active ? 'auto' : 'none'}
+      aria-hidden={!active} accessibilityElementsHidden={!active}
+      importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
+      {children}
+    </View>
+  );
+}
+
+function RetainedTab({ active, children }: { active: boolean; children: ReactNode }) {
+  const [visited, setVisited] = useState(active);
+  if (active && !visited) setVisited(true);
+  return active || visited ? <ScreenLayer active={active}>{children}</ScreenLayer> : null;
+}
+
+const hiddenLayer = { opacity: 0 } as const;
 
 function pageUri(page: PageInput) {
   return typeof page === 'string' ? page : page.uri;

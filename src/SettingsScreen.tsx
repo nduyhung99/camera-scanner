@@ -2,7 +2,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { useScrollMemory, type ScrollViewRef } from './ScrollMemory';
 import { useAppearance, useStyles } from './AppearanceProvider';
 import CameraSettingsScreen from './CameraSettingsScreen';
 import DriveSettings from './DriveSettings';
@@ -28,7 +27,6 @@ export default function SettingsScreen({ backupAction, backupNotice, onBackup, b
   runExclusive: (operation: () => Promise<void>) => Promise<void>;
   onLibraryChanged: () => void;
 }) {
-  const scroll = useScrollMemory<ScrollViewRef>('settings');
   const { t, colors, dark, preferences, update, saving } = useAppearance();
   const ui = useUiStyles();
   const styles = useStyles(createStyles);
@@ -59,7 +57,7 @@ export default function SettingsScreen({ backupAction, backupNotice, onBackup, b
   return (
     <View style={styles.screen}>
       <ScreenHeader title={t('Cài đặt')} icon="settings-outline" />
-      <ScrollView {...scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {Platform.OS === 'android' || Platform.OS === 'ios' ? (
           <View style={ui.card}>
             <Text accessibilityRole="header" style={ui.heading}>{t('Sao lưu và khôi phục')}</Text>

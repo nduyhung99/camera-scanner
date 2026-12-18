@@ -4,7 +4,6 @@ import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { useScrollMemory, type ScrollViewRef } from './ScrollMemory';
 import manifest from '../app.json';
 import project from '../package.json';
 import { useAppearance, useStyles } from './AppearanceProvider';
@@ -30,7 +29,6 @@ function publicLink(value: string | undefined) {
 const iosInstallUrl = publicLink(process.env.EXPO_PUBLIC_IOS_INSTALL_URL);
 
 export default function AboutScreen() {
-  const scroll = useScrollMemory<ScrollViewRef>('about');
   const { t, colors } = useAppearance();
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
@@ -67,7 +65,7 @@ export default function AboutScreen() {
   return (
     <View style={styles.screen}>
       <ScreenHeader title={t('Thông tin')} subtitle={t('Phiên bản và bản cài đặt')} icon="information-circle-outline" />
-      <ScrollView {...scroll} contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content}>
         <View style={ui.card}>
           <Text accessibilityRole="header" style={ui.heading}>Camera Scanner</Text>
           <Text style={ui.body}>{t('Quét tài liệu bằng camera và xem lại từng trang trên thiết bị.')}</Text>

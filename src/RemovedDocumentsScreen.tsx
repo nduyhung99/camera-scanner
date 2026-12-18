@@ -1,6 +1,5 @@
 import { SectionList, StyleSheet, Text, View } from 'react-native';
 
-import { useScrollMemory } from './ScrollMemory';
 import { useAppearance } from './AppearanceProvider';
 import type { RemovedDocument } from './documentLibrary';
 import { space } from './theme';
@@ -13,7 +12,6 @@ export default function RemovedDocumentsScreen({ documents, busy, message, onRes
   onRestore: (id: string) => void;
   onBack: () => void;
 }) {
-  const scroll = useScrollMemory<SectionList<RemovedDocument>>('removed');
   const { t } = useAppearance();
   const ui = useUiStyles();
   const sections = [
@@ -24,7 +22,7 @@ export default function RemovedDocumentsScreen({ documents, busy, message, onRes
   return (
     <View style={styles.screen}>
       <ScreenHeader title={t('Khôi phục tài liệu')} onBack={onBack} />
-      <SectionList {...scroll} sections={sections} keyExtractor={({ document }) => document.id}
+      <SectionList sections={sections} keyExtractor={({ document }) => document.id}
         stickySectionHeadersEnabled={false} contentContainerStyle={styles.list}
         ListHeaderComponent={message ? <Text accessibilityRole="alert" style={ui.body}>{message}</Text> : undefined}
         ListEmptyComponent={<Text style={ui.body}>{t('Chưa có tài liệu để khôi phục.')}</Text>}

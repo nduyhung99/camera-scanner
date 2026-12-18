@@ -2,7 +2,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { useScrollMemory } from './ScrollMemory';
 import { libraryLabelKey, type DocumentFolder, type StoredDocument } from './documentLibrary';
 import { useAppearance, useStyles } from './AppearanceProvider';
 import { defaultLibraryFilters, unfiledFolder, type LibraryFilters } from './libraryFilters';
@@ -49,7 +48,6 @@ export default function DocumentLibraryScreen({
   onOcr?: () => void;
   onFavorite: (document: StoredDocument) => void;
 }) {
-  const scroll = useScrollMemory<FlatList<LibraryRow>>('library');
   const { t, colors, preferences } = useAppearance();
   const formatDate = new Intl.DateTimeFormat(preferences.language === 'en' ? 'en' : 'vi-VN', dateOptions);
   const styles = useStyles(createStyles);
@@ -176,7 +174,7 @@ export default function DocumentLibraryScreen({
           <ActionButton label={t('Thử lại')} icon="refresh-outline" onPress={onRetry} />
         </View>
       ) : (
-        <FlatList {...scroll}
+        <FlatList
           data={rows} keyExtractor={(row) => row.kind === 'folder' ? 'folder:' + row.folder.id : row.document.id}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh}
             enabled={!busy} tintColor={colors.accent} colors={[colors.accent]} />}

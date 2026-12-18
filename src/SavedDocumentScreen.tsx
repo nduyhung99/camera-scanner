@@ -1,6 +1,5 @@
 import { Alert, FlatList, Image, StyleSheet, Text, View } from 'react-native';
 
-import { useScrollMemory } from './ScrollMemory';
 import type { StoredDocument } from './documentLibrary';
 import { useAppearance, useStyles } from './AppearanceProvider';
 import { radius, space, type, type Colors } from './theme';
@@ -28,7 +27,6 @@ export default function SavedDocumentScreen({
   onSettings?: () => void;
   onOcr?: () => void;
 }) {
-  const scroll = useScrollMemory<FlatList<StoredDocument['pages'][number]>>('document:' + document.id);
   const { t } = useAppearance();
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
@@ -44,7 +42,7 @@ export default function SavedDocumentScreen({
   return (
     <View style={styles.screen}>
       <ScreenHeader title={document.title} subtitle={t('{0} trang', count)} onBack={onBack} />
-      <FlatList {...scroll}
+      <FlatList
         data={document.pages} keyExtractor={(item) => item.name} style={styles.screen}
         contentContainerStyle={styles.list}
         ListHeaderComponent={(
