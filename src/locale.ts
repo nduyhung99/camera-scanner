@@ -2,6 +2,7 @@ const english = {
   "Đồng bộ Google Drive": "Google Drive sync",
   "Bạn có thể đồng bộ thư viện với cùng tài khoản Google trên các thiết bị Android.": "Sync your library across Android devices using the same Google account.",
   "Kết nối Google Drive": "Connect Google Drive",
+  "Chọn tài khoản Google": "Choose Google account",
   "Đổi tài khoản Google": "Switch Google account",
   "Nút Đồng bộ ngay sẽ đồng bộ thư viện trên máy với tài khoản đang hiển thị.": "Sync now syncs this device's library with the account shown above.",
   "Đồng bộ ngay": "Sync now",

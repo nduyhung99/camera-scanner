@@ -4,7 +4,7 @@ Trong **Cài đặt → Đồng bộ Google Drive**, chọn **Kết nối Google
 
 ## Đổi tài khoản Google
 
-- Mở **Cài đặt → Đồng bộ Google Drive**. Khi chưa kết nối, chọn **Kết nối Google Drive**. Khi đã kết nối, bấm **Đổi tài khoản Google**. Hộp thoại Google cho phép chọn lại tài khoản cũ, chọn một tài khoản khác hoặc thêm tài khoản vào thiết bị.
+- Mở **Cài đặt → Đồng bộ Google Drive**. Nút **Kết nối Google Drive** dùng luồng cấp quyền của Google. Google có thể dùng lại tài khoản và quyền đã cấp. Để mở danh sách tài khoản trên thiết bị theo yêu cầu, bấm **Chọn tài khoản Google** khi chưa kết nối hoặc **Đổi tài khoản Google** khi đang kết nối.
 - Kiểm tra email hiển thị rồi bấm **Đồng bộ ngay**. Mỗi tài khoản có vùng dữ liệu Drive và thời điểm đồng bộ gần nhất riêng. Thư viện trên điện thoại dùng chung giữa các tài khoản. Lần đầu đồng bộ với một tài khoản khác sẽ gửi các tài liệu đã lưu trên máy sang tài khoản đó.
 - Đổi tài khoản giữ nguyên tài liệu trên điện thoại. Nếu hủy chọn tài khoản hoặc cấp quyền thất bại, kết nối trước đó vẫn được giữ.
 

@@ -12,7 +12,7 @@ type SavedConnection = Omit<Connection, 'lastSyncByAccount'> & {
   lastSync?: number;
   lastSyncByAccount?: Connection['lastSyncByAccount'];
 };
-type Action = 'connect' | 'disconnect' | 'sync';
+type Action = 'connect' | 'pick' | 'disconnect' | 'sync';
 const preferenceKey = 'camera-scanner-drive-connection';
 
 function driveIssue(error: unknown, t: ReturnType<typeof useAppearance>['t']) {
@@ -88,22 +88,20 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
           await save({ ...connection, connected: false });
           return;
         }
-        const email = action === 'connect'
+        const email = action === 'pick'
           ? await chooseDriveAccount(connection?.account.email)
-          : connection?.account.email;
-        if (!email) return;
+          : action === 'sync' ? connection?.account.email : undefined;
+        if (action !== 'connect' && !email) return;
 
-        session = await authorizeDrive(email);
+        session = await authorizeDrive(email ?? undefined);
         const account = await session.account();
-        const matches = action === 'connect'
-          ? account.email.toLowerCase() === email.toLowerCase()
-          : account.id === connection?.account.id;
-        if (!matches) {
+        if ((action === 'pick' && account.email.toLowerCase() !== email?.toLowerCase()) ||
+          (action === 'sync' && account.id !== connection?.account.id)) {
           setNotice({ text: t('Google trả về tài khoản khác. Hãy chọn lại tài khoản cần đồng bộ.'), error: true });
           return;
         }
         const lastSyncByAccount = connection?.lastSyncByAccount ?? {};
-        if (action === 'connect') {
+        if (action !== 'sync') {
           await save({ account, connected: true, lastSyncByAccount });
           return;
         }
@@ -118,7 +116,7 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
           // Play Services can otherwise return the same expired access token on the next attempt.
           await session.invalidate().catch(() => undefined);
         }
-        const fallback = action === 'connect'
+        const fallback = action === 'connect' || action === 'pick'
           ? t('Không thể kết nối Google Drive. Hãy kiểm tra mạng và cấu hình đăng nhập.')
           : action === 'sync'
             ? t('Đồng bộ chưa hoàn tất. Hãy kiểm tra mạng và thử lại.')
@@ -153,13 +151,17 @@ export default function DriveSettings({ disabled, runExclusive, onLibraryChanged
           <ActionButton label={t('Đồng bộ ngay')} icon="sync-outline" primary disabled={unavailable}
             busy={busy === 'sync'} onPress={() => void run('sync')} />
           <ActionButton label={t('Đổi tài khoản Google')} icon="person-circle-outline" disabled={unavailable}
-            busy={busy === 'connect'} onPress={() => void run('connect')} />
+            busy={busy === 'pick'} onPress={() => void run('pick')} />
           <ActionButton label={t('Ngắt kết nối')} icon="unlink-outline" disabled={unavailable}
             busy={busy === 'disconnect'} onPress={() => void run('disconnect')} />
         </>
       ) : (
-        <ActionButton label={t('Kết nối Google Drive')} icon="cloud-outline" primary disabled={unavailable}
-          busy={busy === 'connect'} onPress={() => void run('connect')} />
+        <>
+          <ActionButton label={t('Kết nối Google Drive')} icon="cloud-outline" primary disabled={unavailable}
+            busy={busy === 'connect'} onPress={() => void run('connect')} />
+          <ActionButton label={t('Chọn tài khoản Google')} icon="person-circle-outline" disabled={unavailable}
+            busy={busy === 'pick'} onPress={() => void run('pick')} />
+        </>
       )}
     </View>
   );
