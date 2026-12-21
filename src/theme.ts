@@ -72,8 +72,13 @@ export function makeTheme(mode: ThemeMode, textMode: TextMode, accent: string, s
   const dark = mode === 'dark' || (mode === 'system' && systemDark);
   const base = dark ? darkColors : lightColors;
   const colors = { ...base };
-  if (dark && textMode === 'white') colors.text = '#FFFFFF';
-  if (!dark && textMode === 'black') colors.text = '#000000';
+  if (dark && textMode === 'white') {
+    colors.text = '#FFFFFF';
+    colors.muted = '#FFFFFF';
+  } else if (!dark && textMode === 'black') {
+    colors.text = '#000000';
+    colors.muted = '#000000';
+  }
 
   const target = normalizeAccent(accent) ?? defaultAccent;
   if (target !== defaultAccent) {

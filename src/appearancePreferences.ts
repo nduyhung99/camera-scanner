@@ -17,6 +17,19 @@ export const defaultPreferences: AppearancePreferences = {
   language: 'vi', theme: 'system', text: 'auto', accent: defaultAccent, customHex: defaultAccent, savedColors: [],
 };
 
+function textTheme(text: TextMode): ThemeMode | undefined {
+  if (text === 'black') return 'light';
+  if (text === 'white') return 'dark';
+}
+
+export function changeAppearance(current: AppearancePreferences, changes: Partial<AppearancePreferences>): AppearancePreferences {
+  const next = { ...current, ...changes };
+  const chosenTextTheme = changes.text ? textTheme(changes.text) : undefined;
+  if (chosenTextTheme) next.theme = chosenTextTheme;
+  else if (next.text !== 'auto' && textTheme(next.text) !== next.theme) next.text = 'auto';
+  return next;
+}
+
 export function restoreAppearance(raw: string | null): AppearancePreferences {
   if (raw === null) return defaultPreferences;
   const value = JSON.parse(raw) as (Omit<Partial<AppearancePreferences>, 'theme'> & { theme?: ThemeMode | 'custom' }) | null;
@@ -40,7 +53,7 @@ export function restoreAppearance(raw: string | null): AppearancePreferences {
   }
   return {
     language: value.language === 'en' ? 'en' : 'vi',
-    theme, text,
+    theme, text: textTheme(text) === theme ? text : 'auto',
     accent: oldNormal ? defaultAccent : accent,
     customHex: (typeof value.customHex === 'string' ? normalizeAccent(value.customHex) : undefined) ?? accent,
     savedColors,

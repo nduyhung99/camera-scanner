@@ -142,7 +142,11 @@ export default function AppearanceSettings({ disabled }: { disabled: boolean }) 
         <OptionRow label={t('Màu chữ')} selected={preferences.text} disabled={locked} options={[
           { value: 'auto', label: t('Tự động') }, { value: 'black', label: t('Đen') }, { value: 'white', label: t('Trắng') },
         ]} onSelect={(text) => void save({ text })} />
-        <Text style={ui.body}>{t('Chữ đen áp dụng trên nền sáng. Chữ trắng áp dụng trên nền tối.')}</Text>
+        <View style={styles.textPreview} accessible accessibilityLabel={t('Xem trước màu chữ')}>
+          <Text style={styles.colorLabel}>{t('Tài liệu')}</Text>
+          <Text style={ui.body}>{t('{0} trang', 3)}</Text>
+        </View>
+        <Text style={ui.body}>{t('Chọn chữ đen sẽ bật nền sáng. Chọn chữ trắng sẽ bật nền tối.')}</Text>
       </View>
       {saveFailed ? <Text accessibilityRole="alert" style={styles.error}>{t('Không lưu được tùy chọn giao diện. Hãy thử lại.')}</Text> : null}
     </>
@@ -210,6 +214,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   swatch: { width: 23, height: 23, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
   preview: { paddingHorizontal: space.sm, minHeight: 44, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  textPreview: { backgroundColor: colors.field, padding: space.md, borderRadius: radius.md, gap: space.xs },
   input: {
     flexGrow: 1, flexBasis: 90, minHeight: 48, paddingHorizontal: space.md, borderWidth: 1,
     borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.field,

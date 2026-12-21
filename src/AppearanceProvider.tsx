@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 
 import { useColorScheme } from 'react-native';
 
-import { defaultPreferences, restoreAppearance, type AppearancePreferences as Preferences } from './appearancePreferences';
+import { changeAppearance, defaultPreferences, restoreAppearance, type AppearancePreferences as Preferences } from './appearancePreferences';
 import { translator } from './locale';
 import { makeTheme, type Colors } from './theme';
 type Appearance = ReturnType<typeof makeTheme> & {
@@ -45,7 +45,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
 
   async function update(changes: Partial<Preferences>) {
     if (pending.current) return;
-    const next = { ...current, ...changes };
+    const next = changeAppearance(current, changes);
     pending.current = true;
     setSaving(true);
     try {
