@@ -1,4 +1,4 @@
-export type ThemeMode = 'light' | 'dark' | 'custom';
+export type ThemeMode = 'system' | 'light' | 'dark';
 export type TextMode = 'auto' | 'black' | 'white';
 
 const lightColors = {
@@ -35,6 +35,7 @@ export const defaultAccent = lightColors.accent;
 
 export function normalizeAccent(value: string) {
   const hex = value.trim().replace(/^#/, '');
+  if (/^[\da-f]{3}$/i.test(hex)) return '#' + [...hex.toUpperCase()].map((digit) => digit.repeat(2)).join('');
   return /^[\da-f]{6}$/i.test(hex) ? '#' + hex.toUpperCase() : undefined;
 }
 
@@ -63,27 +64,30 @@ function contrast(first: string, second: string) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-export function makeTheme(mode: ThemeMode, textMode: TextMode, customAccent: string) {
-  const dark = mode === 'dark' || (mode === 'custom' && textMode === 'white');
+export function readableInk(color: string) {
+  return contrast(color, '#FFFFFF') >= contrast(color, '#000000') ? '#FFFFFF' : '#000000';
+}
+
+export function makeTheme(mode: ThemeMode, textMode: TextMode, accent: string, systemDark = false) {
+  const dark = mode === 'dark' || (mode === 'system' && systemDark);
   const base = dark ? darkColors : lightColors;
   const colors = { ...base };
-  if (textMode !== 'auto') {
-    colors.text = textMode === 'white' ? '#FFFFFF' : '#000000';
-    colors.muted = colors.text;
-  }
+  if (dark && textMode === 'white') colors.text = '#FFFFFF';
+  if (!dark && textMode === 'black') colors.text = '#000000';
 
-  if (mode === 'custom') {
-    const target = normalizeAccent(customAccent) ?? defaultAccent;
-    const onSurfaces = dark ? '#FFFFFF' : '#000000';
+  const target = normalizeAccent(accent) ?? defaultAccent;
+  if (target !== defaultAccent) {
+    const contrastTarget = dark ? '#FFFFFF' : '#000000';
     colors.accentSoft = mix(base.surface, target, dark ? 0.21 : 0.10);
     let amount = 0;
-    let accent = target;
-    while ([base.background, base.surface, base.field, colors.accentSoft].some((surface) => contrast(accent, surface) < 4.5)) {
+    let adjusted = target;
+    const surfaces = [base.background, base.surface, base.field, colors.accentSoft];
+    while (surfaces.some((surface) => contrast(adjusted, surface) < 4.5)) {
       amount = Math.min(amount + 0.05, 1);
-      accent = mix(target, onSurfaces, amount);
+      adjusted = mix(target, contrastTarget, amount);
     }
-    colors.accent = accent;
-    colors.onAccent = contrast(accent, '#FFFFFF') >= 4.5 ? '#FFFFFF' : '#000000';
+    colors.accent = adjusted;
+    colors.onAccent = readableInk(adjusted);
   }
 
   return { colors, dark };

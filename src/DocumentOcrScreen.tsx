@@ -138,10 +138,10 @@ export default function DocumentOcrScreen({ document, initialPage, onBack, onRec
             </Text>
           )}
         </View>
-        {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.error : ui.body}>{notice.message}</Text> : null}
       </ScrollView>
 
       <View style={ui.footer}>
+        {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.error : ui.body}>{notice.message}</Text> : null}
         {progress ? (
           <Text accessibilityLiveRegion="polite" style={ui.body}>{t('Đang nhận dạng {0}/{1} trang…', progress.current, progress.total)}</Text>
         ) : null}

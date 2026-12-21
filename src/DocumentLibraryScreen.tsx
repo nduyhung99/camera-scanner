@@ -6,7 +6,7 @@ import { libraryLabelKey, type DocumentFolder, type StoredDocument } from './doc
 import { useAppearance, useStyles } from './AppearanceProvider';
 import { defaultLibraryFilters, unfiledFolder, type LibraryFilters } from './libraryFilters';
 import { radius, space, type, type Colors } from './theme';
-import { ActionButton, ChoiceDialog, ScreenHeader, useUiStyles } from './ui';
+import { ActionButton, ChoiceDialog, IconButton, ScreenHeader, useUiStyles } from './ui';
 
 const dateOptions = { day: '2-digit', month: '2-digit', year: 'numeric' } as const;
 
@@ -48,7 +48,7 @@ export default function DocumentLibraryScreen({
   onOcr?: () => void;
   onFavorite: (document: StoredDocument) => void;
 }) {
-  const { t, colors, preferences } = useAppearance();
+  const { t, colors, dark, preferences } = useAppearance();
   const formatDate = new Intl.DateTimeFormat(preferences.language === 'en' ? 'en' : 'vi-VN', dateOptions);
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
@@ -107,6 +107,12 @@ export default function DocumentLibraryScreen({
   });
   rows.push(...unfiled);
 
+  const folderToggle = visibleFolders.length ? (
+    <IconButton label={t(allExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả')}
+      icon={allExpanded ? 'contract-outline' : 'expand-outline'}
+      onPress={() => onFolderExpansion(visibleFolders.map(({ expansionKey }) => expansionKey), !allExpanded)} />
+  ) : null;
+
   return (
     <View style={styles.screen}>
       <ScreenHeader title={t('Tài liệu')} subtitle={loading || error ? undefined : t('{0} tài liệu', documents.length)} icon="folder-open-outline" />
@@ -121,6 +127,7 @@ export default function DocumentLibraryScreen({
           {onOcr ? <ActionButton label={t('Nhận dạng chữ')} icon="text-outline" disabled={busy} onPress={onOcr} /> : null}
           <ActionButton label={t('Xóa')} icon="trash-outline" disabled={busy} onPress={onDelete} />
           <ActionButton label={t('Bỏ chọn')} icon="close-outline" disabled={busy} onPress={onClearSelection} />
+          {folderToggle}
         </View>
       ) : null}
       {!selecting && documents.length > 0 ? (
@@ -128,16 +135,24 @@ export default function DocumentLibraryScreen({
           <Ionicons name="search-outline" size={20} color={colors.muted} />
           <TextInput
             accessibilityLabel={t('Tìm tài liệu')} placeholder={t('Tìm theo tên hoặc nội dung')} value={filters.search}
-            onChangeText={(search) => onFilter({ search })} returnKeyType="search" placeholderTextColor={colors.muted} style={styles.input}
+            onChangeText={(search) => onFilter({ search })} returnKeyType="search" keyboardAppearance={dark ? 'dark' : 'light'}
+            placeholderTextColor={colors.muted} style={styles.input}
           />
+          {filters.search.length ? <IconButton label={t('Xóa từ khóa tìm kiếm')} icon="close-circle-outline"
+            onPress={() => onFilter({ search: '' })} /> : null}
         </View>
       ) : null}
       {!selecting && !loading && !error ? (
-        <View style={styles.filters}>
-          <ActionButton label={removedCount ? t('Thùng rác · {0}', removedCount) : t('Thùng rác')} icon="trash-outline" onPress={onRemoved} style={styles.filter} />
-          <ActionButton label={t('Quản lý thư mục')} icon="folder-outline" onPress={onFolders} style={styles.filter} />
+        <>
+          <View style={styles.libraryActions}>
+            <ActionButton label={removedCount ? t('Thùng rác · {0}', removedCount) : t('Thùng rác')}
+              icon="trash-outline" onPress={onRemoved} />
+            <View style={styles.summary} />
+            <IconButton label={t('Quản lý thư mục')} icon="folder-outline" onPress={onFolders} />
+            {folderToggle}
+          </View>
           {documents.length ? (
-            <>
+            <View style={styles.filters}>
               <ActionButton label={activeFolder ? t('Thư mục · {0}', activeFolder) : t('Thư mục')}
                 icon="folder-open-outline" primary={Boolean(activeFolder)} selected={Boolean(activeFolder)} style={styles.filter}
                 onPress={() => setFilterChoice('folder')} />
@@ -153,18 +168,9 @@ export default function DocumentLibraryScreen({
                 <ActionButton label={t('Xóa bộ lọc')} icon="close-outline" style={styles.filter}
                   onPress={() => onFilter(defaultLibraryFilters)} />
               ) : null}
-            </>
+            </View>
           ) : null}
-        </View>
-      ) : null}
-      {!loading && !error && visibleFolders.length > 0 ? (
-        <View style={styles.folderToolbar}>
-          <ActionButton
-            label={t(allExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả')}
-            icon={allExpanded ? 'contract-outline' : 'expand-outline'}
-            onPress={() => onFolderExpansion(visibleFolders.map(({ expansionKey }) => expansionKey), !allExpanded)}
-          />
-        </View>
+        </>
       ) : null}
       {loading ? (
         <ActivityIndicator accessibilityLabel={t('Đang tải tài liệu')} color={colors.accent} style={styles.center} />
@@ -252,13 +258,9 @@ export default function DocumentLibraryScreen({
                   {row.page ? <Text style={styles.match}>{t('Khớp nội dung trang {0}', row.page)}</Text> : null}
                 </View>
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityState={{ selected: row.document.favorite }}
-                accessibilityLabel={t(row.document.favorite ? 'Bỏ yêu thích: {0}' : 'Đánh dấu yêu thích: {0}', row.document.title)}
-                disabled={busy} onPress={() => onFavorite(row.document)}
-                style={({ pressed }) => [styles.favorite, pressed && styles.pressed]}>
-                <Ionicons name={row.document.favorite ? 'star' : 'star-outline'} size={21}
-                  color={row.document.favorite ? colors.accent : colors.muted} />
-              </Pressable>
+              <IconButton label={t(row.document.favorite ? 'Bỏ yêu thích: {0}' : 'Đánh dấu yêu thích: {0}', row.document.title)}
+                icon={row.document.favorite ? 'star' : 'star-outline'} selected={row.document.favorite}
+                disabled={busy} onPress={() => onFavorite(row.document)} />
             </View>
           )}
         />
@@ -293,7 +295,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   input: { flex: 1, minHeight: 48, fontSize: type.body, color: colors.text },
   filters: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm },
   filter: { minHeight: 44 },
-  folderToolbar: { alignItems: 'flex-end', paddingHorizontal: space.lg, paddingTop: space.sm },
+  libraryActions: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, paddingTop: space.sm },
   list: { padding: space.lg },
   rowSpacing: { marginTop: space.md },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.md, padding: space.xl },
@@ -302,7 +304,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   selectionCount: { width: '100%' },
   selectedRow: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
   rowContent: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  favorite: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
   folderRow: {
     flexDirection: 'row', alignItems: 'center', minHeight: 66, padding: space.md, gap: space.md,

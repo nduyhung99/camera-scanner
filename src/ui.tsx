@@ -37,6 +37,20 @@ export function ActionButton({
   );
 }
 
+export function IconButton({ label, icon, onPress, disabled = false, selected }: {
+  label: string; icon: Icon; onPress: () => void; disabled?: boolean; selected?: boolean;
+}) {
+  const { colors } = useAppearance();
+  const styles = useStyles(createStyles);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected }}
+      disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [styles.iconButton, selected && styles.tabSelected, (pressed || disabled) && styles.dimmed]}>
+      <Ionicons name={icon} size={21} color={selected ? colors.accent : colors.muted} />
+    </Pressable>
+  );
+}
+
 export function ChoiceDialog({ title, description, choices, onCancel }: {
   title: string;
   description?: string;
@@ -160,6 +174,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   },
   primary: { backgroundColor: colors.accent },
   buttonLabel: { fontSize: type.body, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
+  iconButton: { width: 48, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   dimmed: { opacity: 0.62 },
   tabs: { flexDirection: 'row', backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
   tab: { flex: 1, minHeight: 54, padding: space.xs, justifyContent: 'center', alignItems: 'center', gap: 2 },

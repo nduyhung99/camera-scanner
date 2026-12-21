@@ -9,7 +9,7 @@ import { describeRecognitionError, recognizeDocumentLayout, type OcrEngine } fro
 import { galleryFileName, saveGalleryJpeg } from './galleryExport';
 import { useAppearance, useStyles } from './AppearanceProvider';
 import { radius, space, type, type Colors } from './theme';
-import { ActionButton, ScreenHeader, useUiStyles } from './ui';
+import { ActionButton, IconButton, ScreenHeader, useUiStyles } from './ui';
 
 type Format = 'pdf' | 'jpg';
 type ExportAction = 'save' | 'save-all' | 'share';
@@ -26,7 +26,7 @@ export default function ExportScreen({ images, ocrEngines, onBack, documentName 
   onBack: () => void;
   documentName?: string;
 }) {
-  const { t, colors } = useAppearance();
+  const { t, colors, dark } = useAppearance();
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
   const canExportPdf = Platform.OS === 'android' || Platform.OS === 'ios';
@@ -248,7 +248,8 @@ export default function ExportScreen({ images, ocrEngines, onBack, documentName 
             <View style={ui.card}>
               <Text style={styles.label}>{t('Tên tệp PDF')}</Text>
               <TextInput accessibilityLabel={t('Tên tệp PDF')} value={name} onChangeText={setName}
-                editable={!working} maxLength={100} style={styles.input} />
+                editable={!working} maxLength={100} keyboardAppearance={dark ? 'dark' : 'light'}
+                returnKeyType="done" style={styles.input} />
               {!fileName ? <Text style={styles.error}>{t('Nhập tên hợp lệ, tối đa 96 ký tự.')}</Text> : null}
               <Text style={ui.body} accessibilityLiveRegion="polite">
                 {pdfImages.length ? t('Khổ A4 · {0}/{1} trang đã chọn', pdfImages.length, images.length) : t('Chọn ít nhất một trang để xuất PDF.')}
@@ -277,9 +278,9 @@ export default function ExportScreen({ images, ocrEngines, onBack, documentName 
                   </Pressable>
                   {pdfPages.length > 1 ? (
                     <View style={styles.pdfControls}>
-                      <PageMoveButton label={t('Đưa trang {0} lên', index + 1)} icon="chevron-up"
+                      <IconButton label={t('Đưa trang {0} lên', index + 1)} icon="chevron-up"
                         onPress={() => movePdfPage(index, -1)} disabled={!!working || position === 0} />
-                      <PageMoveButton label={t('Đưa trang {0} xuống', index + 1)} icon="chevron-down"
+                      <IconButton label={t('Đưa trang {0} xuống', index + 1)} icon="chevron-down"
                         onPress={() => movePdfPage(index, 1)} disabled={!!working || position === pdfPages.length - 1} />
                     </View>
                   ) : null}
@@ -322,6 +323,8 @@ export default function ExportScreen({ images, ocrEngines, onBack, documentName 
             </ScrollView>
           </View>
         )}
+      </ScrollView>
+      <View style={ui.footer}>
         {notice ? (
           <Text accessibilityRole="alert" style={notice.error ? styles.error : ui.body}>{notice.message}</Text>
         ) : null}
@@ -330,8 +333,6 @@ export default function ExportScreen({ images, ocrEngines, onBack, documentName 
             void Linking.openSettings().catch(() => setNotice({ message: t('Không thể mở Cài đặt.'), error: true }));
           }} />
         ) : null}
-      </ScrollView>
-      <View style={ui.footer}>
         {ocrProgress ? (
           <Text accessibilityLiveRegion="polite" style={ui.body}>
             {t('Đang nhận dạng {0}/{1} trang…', ocrProgress.current, ocrProgress.total)}
@@ -366,22 +367,6 @@ export default function ExportScreen({ images, ocrEngines, onBack, documentName 
   );
 }
 
-function PageMoveButton({ label, icon, onPress, disabled }: {
-  label: string;
-  icon: 'chevron-up' | 'chevron-down';
-  onPress: () => void;
-  disabled: boolean;
-}) {
-  const { colors } = useAppearance();
-  const styles = useStyles(createStyles);
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
-      disabled={disabled} onPress={onPress} style={[styles.pageMove, disabled && styles.pageMoveDisabled]}>
-      <Ionicons name={icon} size={18} color={colors.accent} />
-    </Pressable>
-  );
-}
-
 const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1 },
   content: { gap: space.lg, padding: space.lg },
@@ -408,9 +393,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   },
   searchableText: { flex: 1, gap: space.xs },
   pdfControls: { flexDirection: 'row', gap: space.xs },
-  pageMove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm,
-    backgroundColor: colors.surface },
-  pageMoveDisabled: { opacity: 0.46 },
   toast: {
     position: 'absolute', bottom: '100%', marginBottom: space.sm, alignSelf: 'center', zIndex: 1,
     maxWidth: '90%', flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md,
