@@ -1,5 +1,4 @@
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type TextMode = 'auto' | 'black' | 'white';
 
 const lightColors = {
   background: '#F3F6FC',
@@ -68,18 +67,10 @@ export function readableInk(color: string) {
   return contrast(color, '#FFFFFF') >= contrast(color, '#000000') ? '#FFFFFF' : '#000000';
 }
 
-export function makeTheme(mode: ThemeMode, textMode: TextMode, accent: string, systemDark = false) {
+export function makeTheme(mode: ThemeMode, accent: string, systemDark = false) {
   const dark = mode === 'dark' || (mode === 'system' && systemDark);
   const base = dark ? darkColors : lightColors;
   const colors = { ...base };
-  if (dark && textMode === 'white') {
-    colors.text = '#FFFFFF';
-    colors.muted = '#FFFFFF';
-  } else if (!dark && textMode === 'black') {
-    colors.text = '#000000';
-    colors.muted = '#000000';
-  }
-
   const target = normalizeAccent(accent) ?? defaultAccent;
   if (target !== defaultAccent) {
     const contrastTarget = dark ? '#FFFFFF' : '#000000';

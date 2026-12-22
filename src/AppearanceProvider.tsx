@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 
 import { useColorScheme } from 'react-native';
 
-import { changeAppearance, defaultPreferences, restoreAppearance, type AppearancePreferences as Preferences } from './appearancePreferences';
+import { defaultPreferences, restoreAppearance, type AppearancePreferences as Preferences } from './appearancePreferences';
 import { translator } from './locale';
 import { makeTheme, type Colors } from './theme';
 type Appearance = ReturnType<typeof makeTheme> & {
@@ -15,7 +15,7 @@ type Appearance = ReturnType<typeof makeTheme> & {
 
 const key = 'camera-scanner.appearance';
 const AppearanceContext = createContext<Appearance>({
-  ...makeTheme(defaultPreferences.theme, defaultPreferences.text, defaultPreferences.accent),
+  ...makeTheme(defaultPreferences.theme, defaultPreferences.accent),
   preferences: defaultPreferences, t: translator('vi'), saving: false, update: async () => {},
 });
 
@@ -25,8 +25,8 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   const pending = useRef(false);
   const current = preferences ?? defaultPreferences;
   const systemDark = useColorScheme() === 'dark';
-  const { theme, text, accent, language } = current;
-  const palette = useMemo(() => makeTheme(theme, text, accent, systemDark), [theme, text, accent, systemDark]);
+  const { theme, accent, language } = current;
+  const palette = useMemo(() => makeTheme(theme, accent, systemDark), [theme, accent, systemDark]);
   const t = useMemo(() => translator(language), [language]);
 
   useEffect(() => {
@@ -45,7 +45,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
 
   async function update(changes: Partial<Preferences>) {
     if (pending.current) return;
-    const next = changeAppearance(current, changes);
+    const next = { ...current, ...changes };
     pending.current = true;
     setSaving(true);
     try {

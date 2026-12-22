@@ -24,7 +24,7 @@ export default function AppearanceSettings({ disabled }: { disabled: boolean }) 
 
   const candidate = normalizeAccent(hex);
   const invalidHex = hex.trim().length > 0 && !candidate;
-  const preview = makeTheme(preferences.theme, preferences.text, candidate ?? preferences.accent, dark).colors;
+  const preview = makeTheme(preferences.theme, candidate ?? preferences.accent, dark).colors;
   const locked = disabled || saving;
   const savedName = name.trim();
   const savedHex = preferences.savedColors.some((entry) => entry.hex === candidate);
@@ -85,21 +85,6 @@ export default function AppearanceSettings({ disabled }: { disabled: boolean }) 
             </View>
           ))}
         </View>
-        {preferences.savedColors.length ? (
-          <>
-            <Text accessibilityRole="header" style={styles.label}>{t('Màu đã lưu')}</Text>
-            <View accessibilityRole="radiogroup" accessibilityLabel={t('Màu đã lưu')} style={styles.stack}>
-              {preferences.savedColors.map(({ name, hex }) => (
-                <View key={name} style={styles.savedRow}>
-                  <ColorOption name={name} color={hex} selected={preferences.accent === hex}
-                    disabled={locked} onPress={() => void save({ accent: hex })} />
-                  <IconButton label={t('Xóa màu {0}', name)} icon="trash-outline" disabled={locked}
-                    onPress={() => void save({ savedColors: preferences.savedColors.filter((entry) => entry.name !== name) })} />
-                </View>
-              ))}
-            </View>
-          </>
-        ) : null}
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: showCustom }} accessibilityLabel={t('Màu tự chọn')}
           onPress={() => setShowCustom((value) => !value)} style={styles.option}>
           <Ionicons name="color-palette-outline" color={colors.accent} size={20} />
@@ -110,7 +95,7 @@ export default function AppearanceSettings({ disabled }: { disabled: boolean }) 
         {showCustom ? (
           <>
             <AccentPicker value={candidate ?? preferences.customHex} disabled={locked} onChange={setHex} />
-            <View style={styles.options}>
+            <View style={styles.stack}>
               <View accessible accessibilityLabel={t('Xem trước')} style={[styles.preview, { backgroundColor: preview.accent }]}>
                 <Ionicons name="color-fill-outline" color={preview.onAccent} size={17} />
                 <Text style={[styles.colorLabel, { color: preview.onAccent }]}>{t('Xem trước')}</Text>
@@ -124,7 +109,7 @@ export default function AppearanceSettings({ disabled }: { disabled: boolean }) 
             </View>
             {invalidHex ? <Text accessibilityRole="alert" style={styles.error}>{t('Nhập mã HEX 3 hoặc 6 ký tự.')}</Text> : null}
             {canSaveColor ? (
-              <View style={styles.options}>
+              <View style={styles.stack}>
                 <TextInput accessibilityLabel={t('Tên màu')} placeholder={t('Tên màu')} placeholderTextColor={colors.muted}
                   value={name} onChangeText={setName} editable={!locked} maxLength={maxColorNameLength}
                   keyboardAppearance={dark ? 'dark' : 'light'} style={styles.input} />
@@ -137,17 +122,23 @@ export default function AppearanceSettings({ disabled }: { disabled: boolean }) 
           </>
         ) : null}
       </View>
-      <View style={ui.card}>
-        <Text accessibilityRole="header" style={ui.heading}>{t('Màu chữ')}</Text>
-        <OptionRow label={t('Màu chữ')} selected={preferences.text} disabled={locked} options={[
-          { value: 'auto', label: t('Tự động') }, { value: 'black', label: t('Đen') }, { value: 'white', label: t('Trắng') },
-        ]} onSelect={(text) => void save({ text })} />
-        <View style={styles.textPreview} accessible accessibilityLabel={t('Xem trước màu chữ')}>
-          <Text style={styles.colorLabel}>{t('Tài liệu')}</Text>
-          <Text style={ui.body}>{t('{0} trang', 3)}</Text>
+      {preferences.savedColors.length ? (
+        <View style={ui.card}>
+          <Text accessibilityRole="header" style={ui.heading}>{t('Màu đã lưu')}</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel={t('Màu đã lưu')} style={styles.stack}>
+            {preferences.savedColors.map(({ name, hex }) => (
+              <View key={name} style={styles.savedRow}>
+                <View style={styles.savedChoice}>
+                  <ColorOption name={name} color={hex} selected={preferences.accent === hex}
+                    disabled={locked} onPress={() => void save({ accent: hex })} />
+                </View>
+                <IconButton label={t('Xóa màu {0}', name)} icon="trash-outline" disabled={locked}
+                  onPress={() => void save({ savedColors: preferences.savedColors.filter((entry) => entry.name !== name) })} />
+              </View>
+            ))}
+          </View>
         </View>
-        <Text style={ui.body}>{t('Chọn chữ đen sẽ bật nền sáng. Chọn chữ trắng sẽ bật nền tối.')}</Text>
-      </View>
+      ) : null}
       {saveFailed ? <Text accessibilityRole="alert" style={styles.error}>{t('Không lưu được tùy chọn giao diện. Hãy thử lại.')}</Text> : null}
     </>
   );
@@ -211,12 +202,12 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   colorCell: { flexBasis: '46%', flexGrow: 1 },
   selected: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
   pressed: { opacity: 0.7 },
+  savedChoice: { flex: 1, minWidth: 0 },
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   swatch: { width: 23, height: 23, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
-  preview: { paddingHorizontal: space.sm, minHeight: 44, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  textPreview: { backgroundColor: colors.field, padding: space.md, borderRadius: radius.md, gap: space.xs },
+  preview: { alignSelf: 'flex-start', paddingHorizontal: space.sm, minHeight: 44, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', gap: space.xs },
   input: {
-    flexGrow: 1, flexBasis: 90, minHeight: 48, paddingHorizontal: space.md, borderWidth: 1,
+    minHeight: 48, paddingHorizontal: space.md, borderWidth: 1,
     borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.field,
     color: colors.text, fontSize: type.body,
   },
