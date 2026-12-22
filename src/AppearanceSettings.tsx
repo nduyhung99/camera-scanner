@@ -8,9 +8,11 @@ import { maxColorNameLength, maxSavedColors } from './appearancePreferences';
 import { makeTheme, normalizeAccent, radius, readableInk, space, type, type Colors } from './theme';
 import { ActionButton, IconButton, useUiStyles } from './ui';
 
-const presets = [
-  ['Xanh dương', '#235AEF'], ['Xanh ngọc', '#087965'], ['Tím', '#6B43D8'], ['Hồng', '#BD3669'],
-  ['Xanh da trời', '#38BDF8'], ['Xanh rừng', '#287043'], ['Cam san hô', '#A94430'], ['Xanh chanh', '#A3E635'],
+const presetRows = [
+  [['Xanh dương', '#235AEF'], ['Xanh ngọc', '#087965']],
+  [['Tím', '#6B43D8'], ['Hồng', '#BD3669']],
+  [['Xanh da trời', '#38BDF8'], ['Xanh rừng', '#287043']],
+  [['Cam san hô', '#A94430'], ['Xanh chanh', '#A3E635']],
 ] as const;
 
 export default function AppearanceSettings({ disabled }: { disabled: boolean }) {
@@ -30,7 +32,7 @@ export default function AppearanceSettings({ disabled }: { disabled: boolean }) 
   const savedHex = preferences.savedColors.some((entry) => entry.hex === candidate);
   const duplicate = preferences.savedColors.some((entry) => entry.name.toLowerCase() === savedName.toLowerCase());
   const canSaveColor = preferences.savedColors.length < maxSavedColors;
-  const customActive = !presets.some(([, hex]) => hex === preferences.accent) &&
+  const customActive = !presetRows.some((row) => row.some(([, hex]) => hex === preferences.accent)) &&
     !preferences.savedColors.some(({ hex }) => hex === preferences.accent);
 
   async function save(changes: Parameters<typeof update>[0]) {
@@ -77,14 +79,20 @@ export default function AppearanceSettings({ disabled }: { disabled: boolean }) 
       </View>
       <View style={ui.card}>
         <Text accessibilityRole="header" style={ui.heading}>{t('Màu nhấn')}</Text>
-        <View accessibilityRole="radiogroup" accessibilityLabel={t('Màu nhấn')} style={styles.options}>
-          {presets.map(([label, hex]) => (
-            <View key={hex} style={styles.colorCell}>
-              <ColorOption name={t(label)} color={hex} selected={preferences.accent === hex}
-                disabled={locked} onPress={() => void save({ accent: hex })} />
+        <View accessibilityRole="radiogroup" accessibilityLabel={t('Màu nhấn')} style={styles.stack}>
+          {presetRows.map((row) => (
+            <View key={row[0][1]} style={styles.colorRow}>
+              {row.map(([label, hex]) => (
+                <View key={hex} style={styles.colorCell}>
+                  <ColorOption name={t(label)} color={hex} selected={preferences.accent === hex}
+                    disabled={locked} onPress={() => void save({ accent: hex })} />
+                </View>
+              ))}
             </View>
           ))}
         </View>
+      </View>
+      <View style={ui.card}>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: showCustom }} accessibilityLabel={t('Màu tự chọn')}
           onPress={() => setShowCustom((value) => !value)} style={styles.option}>
           <Ionicons name="color-palette-outline" color={colors.accent} size={20} />
@@ -128,7 +136,7 @@ export default function AppearanceSettings({ disabled }: { disabled: boolean }) 
           <View accessibilityRole="radiogroup" accessibilityLabel={t('Màu đã lưu')} style={styles.stack}>
             {preferences.savedColors.map(({ name, hex }) => (
               <View key={name} style={styles.savedRow}>
-                <View style={styles.savedChoice}>
+                <View style={styles.colorCell}>
                   <ColorOption name={name} color={hex} selected={preferences.accent === hex}
                     disabled={locked} onPress={() => void save({ accent: hex })} />
                 </View>
@@ -180,7 +188,7 @@ function ColorOption({ name, color, selected, disabled, onPress }: {
   return (
     <Pressable accessibilityRole="radio" accessibilityLabel={name} aria-checked={selected}
       disabled={disabled} onPress={onPress} style={({ pressed }) => [
-        styles.option, styles.cell, selected && styles.selected, pressed && styles.pressed,
+        styles.option, selected && styles.selected, pressed && styles.pressed,
       ]}>
       <View style={[styles.swatch, { backgroundColor: color }]}>
         {selected ? <Ionicons name="checkmark" color={readableInk(color)} size={16} /> : null}
@@ -199,10 +207,10 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     borderRadius: radius.md, backgroundColor: colors.field,
   },
   cell: { flexGrow: 1 },
-  colorCell: { flexBasis: '46%', flexGrow: 1 },
+  colorRow: { flexDirection: 'row', gap: space.sm },
+  colorCell: { flex: 1, minWidth: 0 },
   selected: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
   pressed: { opacity: 0.7 },
-  savedChoice: { flex: 1, minWidth: 0 },
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   swatch: { width: 23, height: 23, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
   preview: { alignSelf: 'flex-start', paddingHorizontal: space.sm, minHeight: 44, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', gap: space.xs },
