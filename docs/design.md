@@ -27,6 +27,8 @@ Khi thêm OCR, quản lý tài liệu hoặc định dạng xuất, đặt thao 
 
 Icon dùng tờ giấy gấp góc bên trong bốn dấu căn khung. Nền xanh dương liên kết với nút chính trong ứng dụng. Bản đầy đủ dùng cho iOS và icon thông thường. Bản Android adaptive dùng nét trắng và xanh nhạt trên lớp trong suốt để trình khởi chạy áp dụng mặt nạ.
 
+Biểu tượng trong màn **Quét** dùng màu nhấn hiện tại, kể cả màu tự chọn. Mục **Cài đặt → Biểu tượng ứng dụng** điều khiển riêng icon trên màn hình chính của Android và iOS, với bốn màu xanh dương, xanh ngọc, tím và hồng. Một số trình khởi chạy Android có thể mất một lúc cập nhật hoặc yêu cầu ghim lại lối tắt.
+
 | Tệp | Dùng ở đâu |
 | --- | --- |
 | [icon.svg](../assets/icon.svg) | Tệp nguồn để cập nhật hình và màu. |

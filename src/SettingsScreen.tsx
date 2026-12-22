@@ -4,6 +4,7 @@ import { useAppearance, useStyles } from './AppearanceProvider';
 import AppearanceSettings from './AppearanceSettings';
 import CameraSettingsScreen from './CameraSettingsScreen';
 import DriveSettings from './DriveSettings';
+import LauncherIconSettings from './LauncherIconSettings';
 import { space, type, type Colors } from './theme';
 import { ActionButton, ScreenHeader, useUiStyles } from './ui';
 
@@ -27,6 +28,7 @@ export default function SettingsScreen({ backupAction, backupNotice, onBackup, b
       <ScreenHeader title={t('Cài đặt')} subtitle={t('Giao diện, camera và dữ liệu')} icon="settings-outline" />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <AppearanceSettings disabled={busy} />
+        {Platform.OS === 'android' || Platform.OS === 'ios' ? <LauncherIconSettings disabled={busy} /> : null}
         {Platform.OS === 'android' || Platform.OS === 'ios' ? (
           <View style={ui.card}>
             <Text accessibilityRole="header" style={ui.heading}>{t('Sao lưu và khôi phục')}</Text>

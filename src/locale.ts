@@ -1,4 +1,8 @@
 const english = {
+  "Biểu tượng ứng dụng": "App icon",
+  "Chọn màu biểu tượng trên màn hình chính.": "Choose the icon color on your home screen.",
+  "Thiết bị hiện chưa hỗ trợ đổi biểu tượng ứng dụng.": "Changing the app icon is unavailable on this device.",
+  "Không đổi được biểu tượng. Hãy thử lại.": "Could not change the app icon. Try again.",
   "Giao diện, camera và dữ liệu": "Appearance, camera, and data",
   "Chế độ hiển thị": "Appearance",
   "Theo hệ thống": "Follow system",

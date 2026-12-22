@@ -47,6 +47,18 @@ class DocumentScannerModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("CameraDocumentScanner")
 
+    AsyncFunction("getLauncherIcon").SuspendBody<String?> {
+      withContext(Dispatchers.Main.immediate) {
+        LauncherIcons.current(requireNotNull(appContext.reactContext))
+      }
+    }
+
+    AsyncFunction("setLauncherIcon").SuspendBody<Unit, String> { id ->
+      withContext(Dispatchers.Main.immediate) {
+        LauncherIcons.set(requireNotNull(appContext.reactContext), id)
+      }
+    }
+
     AsyncFunction("chooseDriveAccount").SuspendBody<String?, String?> { email ->
       withContext(Dispatchers.Main.immediate) { chooseDriveAccount(email) }
     }

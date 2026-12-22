@@ -16,6 +16,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import AboutScreen from './AboutScreen';
+import AppMark from './AppMark';
 import SettingsScreen, { type BackupAction, type BackupNotice } from './SettingsScreen';
 import { captureDocument, pickDocumentImages } from './capture';
 import CropScreen from './CropScreen';
@@ -44,8 +45,6 @@ import { AppearanceProvider, useAppearance, useStyles } from './AppearanceProvid
 import { radius, space, type, type Colors } from './theme';
 import { ActionButton, AppTabs, ChoiceDialog, ScreenHeader, useUiStyles, type AppTab } from './ui';
 
-const appIcon = require('../assets/icon.png');
-
 type ScanSession = {
   id: number;
   images: PageInput[];
@@ -63,7 +62,7 @@ export default function App() {
 }
 
 function AppContent() {
-  const { t, dark, preferences } = useAppearance();
+  const { colors, t, dark, preferences } = useAppearance();
   const styles = useStyles(createStyles);
   const ui = useUiStyles();
   const [tab, setTab] = useState<AppTab>('scan');
@@ -548,7 +547,7 @@ function AppContent() {
                   />
                 ) : (
                   <View style={styles.empty}>
-                    <Image source={appIcon} style={styles.documentIcon} accessible={false} />
+                    <AppMark size={92} color={colors.accent} ink={colors.onAccent} />
                     <Text style={ui.heading}>{t('Chưa có bản quét')}</Text>
                     <Text style={styles.emptyDescription}>{t('Đặt tài liệu trên mặt phẳng và để lộ cả bốn góc.')}</Text>
                   </View>
@@ -801,7 +800,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   headerRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: space.sm },
   empty: { flex: 1, padding: space.xl, alignItems: 'center', justifyContent: 'center', gap: space.md },
-  documentIcon: { width: 92, height: 92, borderRadius: radius.xl },
   emptyDescription: { color: colors.muted, textAlign: 'center', fontSize: type.body, lineHeight: 22 },
   pages: { flex: 1 },
   pageList: { gap: space.md, paddingHorizontal: space.lg, paddingBottom: space.lg },

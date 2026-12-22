@@ -10,6 +10,34 @@ public final class DocumentTextModule: Module {
   public func definition() -> ModuleDefinition {
     Name("CameraDocumentText")
 
+    AsyncFunction("getLauncherIcon") { (promise: Promise) in
+      Task { @MainActor in
+        let app = UIApplication.shared
+        guard app.supportsAlternateIcons else {
+          promise.resolve(nil)
+          return
+        }
+        promise.resolve(app.alternateIconName?.replacingOccurrences(of: "CameraScannerIcon", with: "") ?? "Blue")
+      }
+    }
+
+    AsyncFunction("setLauncherIcon") { (id: String, promise: Promise) in
+      Task { @MainActor in
+        let app = UIApplication.shared
+        guard app.supportsAlternateIcons, ["Blue", "Teal", "Violet", "Rose"].contains(id) else {
+          promise.reject(CocoaError(.featureUnsupported))
+          return
+        }
+        app.setAlternateIconName(id == "Blue" ? nil : "CameraScannerIcon" + id) { error in
+          if let error {
+            promise.reject(error)
+          } else {
+            promise.resolve(nil)
+          }
+        }
+      }
+    }
+
     AsyncFunction("recognizeDocumentText") { (uri: String) -> String in
       try recognizePage(uri, allowDraft: false).map(\.string).joined(separator: "\n")
     }
