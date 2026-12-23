@@ -24,7 +24,8 @@ public final class DocumentTextModule: Module {
     AsyncFunction("setLauncherIcon") { (id: String, promise: Promise) in
       Task { @MainActor in
         let app = UIApplication.shared
-        guard app.supportsAlternateIcons, ["Blue", "Teal", "Violet", "Rose"].contains(id) else {
+        guard app.supportsAlternateIcons,
+          ["Blue", "Teal", "Violet", "Rose", "Sky", "Forest", "Coral", "Lime"].contains(id) else {
           promise.reject(CocoaError(.featureUnsupported))
           return
         }

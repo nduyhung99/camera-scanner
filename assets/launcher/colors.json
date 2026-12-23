@@ -2,5 +2,9 @@
   { "id": "Blue", "color": "#235AEF" },
   { "id": "Teal", "color": "#087965" },
   { "id": "Violet", "color": "#6B43D8" },
-  { "id": "Rose", "color": "#BD3669" }
+  { "id": "Rose", "color": "#BD3669" },
+  { "id": "Sky", "color": "#38BDF8" },
+  { "id": "Forest", "color": "#287043" },
+  { "id": "Coral", "color": "#A94430" },
+  { "id": "Lime", "color": "#A3E635" }
 ]

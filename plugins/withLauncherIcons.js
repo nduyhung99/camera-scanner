@@ -7,6 +7,7 @@ const defaultIcon = variants[0];
 const alternates = variants.slice(1);
 const iconName = (id) => `CameraScannerIcon${id}`;
 const resourceName = (id) => `camera_scanner_${id.toLowerCase()}`;
+const darkInk = new Set(['Sky', 'Lime']);
 const launcherAction = 'android.intent.action.MAIN';
 const launcherCategory = 'android.intent.category.LAUNCHER';
 
@@ -51,6 +52,7 @@ function withAndroidIcons(config) {
     const values = path.join(resources, 'values');
     await Promise.all([drawable, mipmap, adaptive, values].map((dir) => fs.mkdir(dir, { recursive: true })));
     await fs.copyFile(path.join(assets, 'scan-mark.png'), path.join(drawable, 'camera_scanner_mark.png'));
+    await fs.copyFile(path.join(assets, 'scan-mark-dark.png'), path.join(drawable, 'camera_scanner_mark_dark.png'));
     const backgrounds = alternates.map(({ id, color }) => `  <color name="${resourceName(id)}">${color}</color>`).join('\n');
     await fs.writeFile(path.join(values, 'camera_launcher_colors.xml'), `<resources>\n${backgrounds}\n</resources>\n`);
     for (const { id } of alternates) {
@@ -59,7 +61,7 @@ function withAndroidIcons(config) {
       await fs.writeFile(path.join(adaptive, `${name}.xml`), `<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
   <background android:drawable="@color/${name}" />
-  <foreground android:drawable="@drawable/camera_scanner_mark" />
+  <foreground android:drawable="@drawable/camera_scanner_mark${darkInk.has(id) ? '_dark' : ''}" />
 </adaptive-icon>
 `);
     }

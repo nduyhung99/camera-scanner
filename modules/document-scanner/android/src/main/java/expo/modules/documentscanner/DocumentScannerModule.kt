@@ -59,6 +59,16 @@ class DocumentScannerModule : Module() {
       }
     }
 
+    AsyncFunction("canPinLauncherShortcut").SuspendBody<Boolean> {
+      LauncherShortcut.canPin(requireNotNull(appContext.reactContext))
+    }
+
+    AsyncFunction("pinLauncherShortcut").SuspendBody<String, String> { hex ->
+      withContext(Dispatchers.Main.immediate) {
+        LauncherShortcut.pinOrUpdate(requireNotNull(appContext.reactContext), hex)
+      }
+    }
+
     AsyncFunction("chooseDriveAccount").SuspendBody<String?, String?> { email ->
       withContext(Dispatchers.Main.immediate) { chooseDriveAccount(email) }
     }

@@ -7,12 +7,16 @@ import variants from '../assets/launcher/colors.json';
 import AppMark from './AppMark';
 import { useAppearance, useStyles } from './AppearanceProvider';
 import type { Message } from './locale';
-import { radius, space, type Colors } from './theme';
+import { radius, readableInk, space, type Colors } from './theme';
 import { useUiStyles } from './ui';
 
 const names: Record<string, Message> = {
   Blue: 'Xanh dương', Teal: 'Xanh ngọc', Violet: 'Tím', Rose: 'Hồng',
+  Sky: 'Xanh da trời', Forest: 'Xanh rừng', Coral: 'Cam san hô', Lime: 'Xanh chanh',
 };
+
+const rows = variants.filter((_, index) => index % 2 === 0)
+  .map((_, index) => variants.slice(index * 2, index * 2 + 2));
 
 const native = requireOptionalNativeModule<{
   getLauncherIcon(): Promise<string | null>;
@@ -70,15 +74,19 @@ export default function LauncherIconSettings({ disabled }: { disabled: boolean }
         <>
           <Text style={ui.body}>{t('Chọn màu biểu tượng trên màn hình chính.')}</Text>
           <View accessibilityRole="radiogroup" accessibilityLabel={t('Biểu tượng ứng dụng')} style={styles.options}>
-            {variants.map(({ id, color }) => (
-              <Pressable key={id} accessibilityRole="radio" accessibilityLabel={t(names[id]!)}
-                aria-checked={selected === id} disabled={disabled || !!updating}
-                onPress={() => void select(id)} style={[styles.option, selected === id && styles.selected]}>
-                <AppMark size={52} color={color} ink="#FFFFFF" />
-                <Text style={styles.label}>{t(names[id]!)}</Text>
-                {updating === id ? <ActivityIndicator color={colors.accent} /> : selected === id
-                  ? <Ionicons name="checkmark-circle" size={20} color={colors.accent} /> : null}
-              </Pressable>
+            {rows.map((row) => (
+              <View key={row[0]!.id} style={styles.row}>
+                {row.map(({ id, color }) => (
+                  <Pressable key={id} accessibilityRole="radio" accessibilityLabel={t(names[id]!)}
+                    aria-checked={selected === id} disabled={disabled || !!updating}
+                    onPress={() => void select(id)} style={[styles.option, selected === id && styles.selected]}>
+                    <AppMark size={52} color={color} ink={readableInk(color)} />
+                    <Text style={styles.label}>{t(names[id]!)}</Text>
+                    {updating === id ? <ActivityIndicator color={colors.accent} style={styles.status} /> : selected === id
+                      ? <Ionicons name="checkmark-circle" size={18} color={colors.accent} style={styles.status} /> : null}
+                  </Pressable>
+                ))}
+              </View>
             ))}
           </View>
         </>
@@ -90,12 +98,14 @@ export default function LauncherIconSettings({ disabled }: { disabled: boolean }
 
 const createStyles = (colors: Colors) => StyleSheet.create({
   options: { gap: space.sm },
+  row: { flexDirection: 'row', gap: space.sm },
   option: {
-    flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56,
-    padding: space.sm, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
-    backgroundColor: colors.field,
+    flex: 1, minWidth: 0, alignItems: 'center', gap: space.xs,
+    padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+    backgroundColor: colors.field, justifyContent: 'center',
   },
   selected: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
-  label: { flex: 1, fontWeight: '700', color: colors.text },
+  label: { textAlign: 'center', fontWeight: '700', color: colors.text },
+  status: { position: 'absolute', top: space.xs, right: space.xs },
   error: { color: colors.error },
 });

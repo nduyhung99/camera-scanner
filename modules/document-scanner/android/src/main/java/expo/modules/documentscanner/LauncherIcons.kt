@@ -6,7 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 
 internal object LauncherIcons {
-  private val ids = listOf("Blue", "Teal", "Violet", "Rose")
+  private val ids = listOf("Blue", "Teal", "Violet", "Rose", "Sky", "Forest", "Coral", "Lime")
 
   fun current(context: Context): String? {
     val components = resolve(context) ?: return null
